@@ -89,11 +89,10 @@ jobs:
         run: |
           CH="${{ github.event.inputs.channels || 'all' }}"
           FMT="${{ github.event.inputs.format || 'short' }}"
-          PRIV="${{ github.event.inputs.privacy || 'public' }}"
           DRY="${{ github.event.inputs.dry_run || 'false' }}"
           EXTRA=""
           if [ "$DRY" = "true" ]; then EXTRA="--dry-run"; fi
-          python3 reel_factory.py --channels "$CH" --format "$FMT" --privacy "$PRIV" $EXTRA
+          python3 reel_factory.py --channels "$CH" --format "$FMT" $EXTRA
 
       - name: Commit Topic History Back to Private Repo Only
         working-directory: engine
