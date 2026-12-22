@@ -1,0 +1,165 @@
+name: Public Runner — 2D Cartoon Story Studio (Unlimited Free Minutes)
+
+on:
+  workflow_dispatch:
+    inputs:
+      niche:
+        description: "Monetization-safe niche preset"
+        required: true
+        default: "science_explainer"
+        type: choice
+        options:
+          - science_explainer
+          - finance_literacy
+          - mythology_folklore
+      format:
+        description: "Video aspect ratio & length"
+        required: true
+        default: "short_9x16"
+        type: choice
+        options:
+          - short_9x16
+          - long_16x9
+      language:
+        description: "Narration & captions language"
+        required: true
+        default: "hi"
+        type: choice
+        options:
+          - hi
+          - en
+      topic:
+        description: "Optional custom topic (leave blank for curated default)"
+        required: false
+        default: ""
+        type: string
+      audio_path:
+        description: "Optional own-voice file inside private repo (e.g. assets/voiceovers/clip.mp3)"
+        required: false
+        default: ""
+        type: string
+      require_channel_keys:
+        description: "Skip cleanly if channel upload keys are not yet configured (true/false)"
+        required: false
+        default: "false"
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  render-cartoon-2d:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Fast 1-Second Credential Gate
+        id: gate
+        env:
+          PRIVATE_REPO_PAT: ${{ secrets.PRIVATE_REPO_PAT }}
+          AI_KEYS_PRESENT: ${{ secrets.GEMINI_API_KEY }}${{ secrets.GEMINI_API_KEYS }}${{ secrets.GROQ_API_KEY }}${{ secrets.GROQ_API_KEYS }}${{ secrets.NVIDIA_NIM_API_KEY }}${{ secrets.NVIDIA_NIM_API_KEYS }}${{ secrets.CEREBRAS_API_KEY }}${{ secrets.SAMBANOVA_API_KEY }}${{ secrets.OPENROUTER_API_KEY }}${{ secrets.OPENROUTER_API_KEYS }}${{ secrets.COHERE_API_KEY }}${{ secrets.COHERE_API_KEYS }}${{ secrets.CLOUDFLARE_API_TOKEN }}
+          REQ_CH: ${{ inputs.require_channel_keys }}
+          NICHE: ${{ inputs.niche }}
+          YT_SCIENCE: ${{ secrets.YT_REFRESH_TOKEN_SCIENCE }}
+          YT_FINANCE: ${{ secrets.YT_REFRESH_TOKEN_FINANCE }}
+          YT_MYTH: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_HI }}${{ secrets.YT_REFRESH_TOKEN_JYOTISH_EN }}
+        run: |
+          if [ -z "$PRIVATE_REPO_PAT" ]; then
+            echo "⏭️ PRIVATE_REPO_PAT missing — skipping cleanly."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$REQ_CH" = "true" ]; then
+            if [ "$NICHE" = "science_explainer" ] && [ -z "$YT_SCIENCE" ]; then
+              echo "⏭️ YT_REFRESH_TOKEN_SCIENCE not configured yet — skipping cleanly (0 CPU wasted)."
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$NICHE" = "finance_literacy" ] && [ -z "$YT_FINANCE" ]; then
+              echo "⏭️ YT_REFRESH_TOKEN_FINANCE not configured yet — skipping cleanly (0 CPU wasted)."
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$NICHE" = "mythology_folklore" ] && [ -z "$YT_MYTH" ]; then
+              echo "⏭️ Jyotish YouTube token not configured yet — skipping cleanly."
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          if [ -z "$AI_KEYS_PRESENT" ]; then
+            echo "⚠️ No AI keys configured — will still run with offline fallback script if needed."
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout Private Engine (Read-Only)
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: TheManavSinha/vidita-reels-autopilot
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
+          path: engine
+
+      - name: Setup Python 3.11 & Node 22
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: "22"
+
+      - name: Install FFmpeg, Fonts, NumPy, Edge-TTS & HyperFrames
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra >/dev/null
+          pip install -q numpy edge-tts requests
+          npm install -g hyperframes >/dev/null 2>&1 || true
+          npx --yes hyperframes telemetry disable >/dev/null 2>&1 || true
+
+      - name: Render 2D Flat-Vector Cartoon Video
+        if: steps.gate.outputs.run == 'true'
+        working-directory: engine
+        env:
+          PYTHONUNBUFFERED: "1"
+          HYPERFRAMES_NO_TELEMETRY: "1"
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+          NVIDIA_NIM_API_KEY: ${{ secrets.NVIDIA_NIM_API_KEY }}
+          NVIDIA_NIM_API_KEYS: ${{ secrets.NVIDIA_NIM_API_KEYS }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+          SAMBANOVA_API_KEY: ${{ secrets.SAMBANOVA_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_API_KEYS: ${{ secrets.OPENROUTER_API_KEYS }}
+          COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
+          COHERE_API_KEYS: ${{ secrets.COHERE_API_KEYS }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID_2: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_2 }}
+          CLOUDFLARE_API_TOKEN_2: ${{ secrets.CLOUDFLARE_API_TOKEN_2 }}
+        run: |
+          mkdir -p out_cartoon
+          OUT_FILE="out_cartoon/${{ inputs.niche }}_${{ inputs.format }}_${{ inputs.language }}_$(date +%Y%m%d_%H%M).mp4"
+          AUDIO_ARG=""
+          if [ -n "${{ inputs.audio_path }}" ] && [ -f "${{ inputs.audio_path }}" ]; then
+            AUDIO_ARG="--audio ${{ inputs.audio_path }}"
+          fi
+          python3 factory/cartoon_2d_engine.py \
+            --niche "${{ inputs.niche }}" \
+            --format "${{ inputs.format }}" \
+            --lang "${{ inputs.language }}" \
+            --topic "${{ inputs.topic }}" \
+            $AUDIO_ARG \
+            --out "$OUT_FILE"
+
+      - name: Publish MP4 Directly to GitHub Releases (Bypasses 500MB Quota)
+        if: steps.gate.outputs.run == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: cartoon-2d-latest
+          name: "2D Cartoon Studio Builds"
+          files: engine/out_cartoon/*.mp4
+          fail_on_unmatched_files: false
