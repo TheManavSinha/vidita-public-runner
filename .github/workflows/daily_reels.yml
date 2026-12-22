@@ -1,0 +1,104 @@
+name: Public Runner — Multi-Channel Reels Autopilot
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+    - cron: "23 13 * * *"
+    - cron: "19 14 * * *"
+    - cron: "37 4 * * 0"
+  workflow_dispatch:
+    inputs:
+      channels:
+        description: "Channels (all, or comma-separated)"
+        required: false
+        default: "all"
+      dry_run:
+        description: "Dry run (true/false)"
+        required: false
+        default: "false"
+      format:
+        description: "short (9:16) or long (16:9)"
+        required: false
+        default: "short"
+      privacy:
+        description: "public, unlisted, or private"
+        required: false
+        default: "public"
+
+jobs:
+  run-private-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Private Engine & Proprietary Assets (Read/Write PAT)
+        uses: actions/checkout@v4
+        with:
+          repository: TheManavSinha/vidita-reels-autopilot
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
+          path: engine
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node 22 & HyperFrames CLI
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install FFmpeg, Indian Fonts, Python deps & HyperFrames
+        run: |
+          sudo apt-get update -y >/dev/null
+          sudo apt-get install -y ffmpeg fonts-dejavu-core fonts-noto-core fonts-lohit-deva >/dev/null
+          pip install -q --upgrade pip pillow numpy edge-tts python-dotenv requests
+          npm install -g hyperframes >/dev/null 2>&1 || true
+          npx --yes hyperframes telemetry disable >/dev/null 2>&1 || true
+
+      - name: Run Multi-Channel Factory (Quiet Public Logs)
+        working-directory: engine
+        env:
+          PYTHONUNBUFFERED: "1"
+          HYPERFRAMES_NO_TELEMETRY: "1"
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+          NVIDIA_NIM_API_KEY: ${{ secrets.NVIDIA_NIM_API_KEY }}
+          NVIDIA_NIM_API_KEYS: ${{ secrets.NVIDIA_NIM_API_KEYS }}
+          CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+          SAMBANOVA_API_KEY: ${{ secrets.SAMBANOVA_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_API_KEYS: ${{ secrets.OPENROUTER_API_KEYS }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID_2: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_2 }}
+          CLOUDFLARE_API_TOKEN_2: ${{ secrets.CLOUDFLARE_API_TOKEN_2 }}
+          HF_API_TOKEN: ${{ secrets.HF_API_TOKEN }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_UPLOAD_PRESET: ${{ secrets.CLOUDINARY_UPLOAD_PRESET }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN_SUVABHA: ${{ secrets.YT_REFRESH_TOKEN_SUVABHA }}
+          YT_REFRESH_TOKEN_JYOTISH_HI: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_HI }}
+          YT_REFRESH_TOKEN_JYOTISH_EN: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_EN }}
+          YT_REFRESH_TOKEN_AI_TOOLS: ${{ secrets.YT_REFRESH_TOKEN_AI_TOOLS }}
+          IG_USER_ID_SUVABHA: ${{ secrets.IG_USER_ID_SUVABHA }}
+          IG_ACCESS_TOKEN_SUVABHA: ${{ secrets.IG_ACCESS_TOKEN_SUVABHA }}
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+        run: |
+          CH="${{ github.event.inputs.channels || 'all' }}"
+          FMT="${{ github.event.inputs.format || 'short' }}"
+          PRIV="${{ github.event.inputs.privacy || 'public' }}"
+          DRY="${{ github.event.inputs.dry_run || 'false' }}"
+          EXTRA=""
+          if [ "$DRY" = "true" ]; then EXTRA="--dry-run"; fi
+          python3 reel_factory.py --channels "$CH" --format "$FMT" --privacy "$PRIV" $EXTRA
+
+      - name: Commit Topic History Back to Private Repo Only
+        working-directory: engine
+        run: |
+          git config user.name "Vidita Autopilot"
+          git config user.email "autopilot@users.noreply.github.com"
+          git add history.json 2>/dev/null || true
+          git diff --cached --quiet || (git commit -m "chore: update topic history" && git push origin main)
