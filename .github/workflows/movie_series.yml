@@ -1,0 +1,227 @@
+name: Devotional Animated Movie & Web Series Factory (Parallel Matrix)
+
+on:
+  workflow_dispatch:
+    inputs:
+      series_title:
+        description: "Movie or Web Series Title (e.g., Mahavatar Narsimha Chronicles)"
+        required: true
+        default: "Mahavatar Narsimha: The Untold Chronicles"
+      duration_mode:
+        description: "Target length (chapters rendered in parallel)"
+        type: choice
+        required: true
+        default: "web_series_30m"
+        options:
+          - web_series_30m   # 5 chapters (~25-30 min episode)
+          - movie_1hr        # 10 chapters (~55-65 min movie)
+          - movie_2hr        # 20 chapters (~110-130 min movie)
+          - movie_3hr        # 30 chapters (~165-190 min epic)
+      language:
+        description: "Channel language (hi = Jyotish Kendra Hindi, en = Jyotish Kendra English)"
+        type: choice
+        required: true
+        default: "hi"
+        options:
+          - hi
+          - en
+      episode_num:
+        description: "0 for Full Movie, or 1, 2, 3... for Web Series Episode N"
+        required: true
+        default: "1"
+      prev_cliffhanger:
+        description: "Optional previous episode cliffhanger for Episode 2+ continuity"
+        required: false
+        default: ""
+      upload_youtube:
+        description: "Upload final stitched movie/episode + Studio 2.5D thumbnail to YouTube"
+        type: boolean
+        required: true
+        default: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      chapters_count: ${{ steps.plan_step.outputs.chapters_count }}
+      chapter_matrix: ${{ steps.plan_step.outputs.chapter_matrix }}
+    steps:
+      - name: Checkout private engine
+        uses: actions/checkout@v4
+        with:
+          repository: TheManavSinha/vidita-reels-autopilot
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
+          path: engine
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install minimal planning deps
+        run: pip install -q requests pillow numpy
+
+      - name: Plan multi-chapter arc & compute matrix
+        id: plan_step
+        env:
+          NVIDIA_NIM_API_KEYS: ${{ secrets.NVIDIA_NIM_API_KEYS }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+          OPENROUTER_API_KEYS: ${{ secrets.OPENROUTER_API_KEYS }}
+          COHERE_API_KEYS: ${{ secrets.COHERE_API_KEYS }}
+        run: |
+          case "${{ inputs.duration_mode }}" in
+            web_series_30m) N=5 ;;
+            movie_1hr)      N=10 ;;
+            movie_2hr)      N=20 ;;
+            movie_3hr)      N=30 ;;
+            *)              N=5 ;;
+          esac
+          cd engine
+          python3 factory/movie_series_engine.py \
+            --series "${{ inputs.series_title }}" \
+            --chapters "$N" \
+            --episode-num "${{ inputs.episode_num }}" \
+            --prev-cliffhanger "${{ inputs.prev_cliffhanger }}" \
+            --language "${{ inputs.language }}" \
+            --out-dir output/movie_series \
+            --plan-only
+          MATRIX=$(python3 -c "import json; print(json.dumps(list(range(1, $N + 1))))")
+          echo "chapters_count=$N" >> "$GITHUB_OUTPUT"
+          echo "chapter_matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+
+      - name: Upload outline.json
+        uses: actions/upload-artifact@v4
+        with:
+          name: movie-outline
+          path: engine/output/movie_series/outline.json
+          retention-days: 3
+
+  render-chapter:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        chapter: ${{ fromJson(needs.plan.outputs.chapter_matrix) }}
+    steps:
+      - name: Checkout private engine
+        uses: actions/checkout@v4
+        with:
+          repository: TheManavSinha/vidita-reels-autopilot
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
+          path: engine
+
+      - name: Download outline.json
+        uses: actions/download-artifact@v4
+        with:
+          name: movie-outline
+          path: engine/output/movie_series
+
+      - name: Setup Python & FFmpeg + Hindi Fonts
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install system & Python dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra fonts-dejavu-core
+          pip install -q edge-tts pillow numpy requests
+
+      - name: Render Chapter ${{ matrix.chapter }} (1280x720 HD)
+        env:
+          NVIDIA_NIM_API_KEYS: ${{ secrets.NVIDIA_NIM_API_KEYS }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+          OPENROUTER_API_KEYS: ${{ secrets.OPENROUTER_API_KEYS }}
+          COHERE_API_KEYS: ${{ secrets.COHERE_API_KEYS }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID_2: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_2 }}
+          CLOUDFLARE_API_TOKEN_2: ${{ secrets.CLOUDFLARE_API_TOKEN_2 }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+        run: |
+          cd engine
+          python3 factory/movie_series_engine.py \
+            --series "${{ inputs.series_title }}" \
+            --chapters "${{ needs.plan.outputs.chapters_count }}" \
+            --episode-num "${{ inputs.episode_num }}" \
+            --language "${{ inputs.language }}" \
+            --chapter-index "${{ matrix.chapter }}" \
+            --out-dir output/movie_series
+
+      - name: Upload Chapter ${{ matrix.chapter }} MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: chapter-${{ matrix.chapter }}
+          path: |
+            engine/output/movie_series/chapter_*.mp4
+            engine/output/movie_series/chapter_*_meta.json
+          retention-days: 3
+
+  stitch-and-upload:
+    needs: [plan, render-chapter]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout private engine
+        uses: actions/checkout@v4
+        with:
+          repository: TheManavSinha/vidita-reels-autopilot
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
+          path: engine
+
+      - name: Download outline & all rendered chapters
+        uses: actions/download-artifact@v4
+        with:
+          path: engine/output/movie_series_dl
+
+      - name: Gather chapter MP4s into movie_series dir
+        run: |
+          mkdir -p engine/output/movie_series
+          find engine/output/movie_series_dl -type f \( -name "outline.json" -o -name "chapter_*.mp4" -o -name "chapter_*_meta.json" \) -exec cp {} engine/output/movie_series/ \;
+          ls -lh engine/output/movie_series/
+
+      - name: Setup Python & FFmpeg + Hindi Fonts
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install stitch & thumbnail deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra fonts-dejavu-core
+          pip install -q pillow numpy requests
+
+      - name: Lossless stitch, Studio 2.5D Movie Poster Thumbnail & YouTube Upload
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN_JYOTISH_HI: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_HI }}
+          YT_REFRESH_TOKEN_JYOTISH_EN: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_EN }}
+        run: |
+          cd engine
+          UPLOAD_FLAG=""
+          if [ "${{ inputs.upload_youtube }}" = "true" ]; then
+            UPLOAD_FLAG="--upload-youtube"
+          fi
+          python3 factory/movie_series_engine.py \
+            --series "${{ inputs.series_title }}" \
+            --chapters "${{ needs.plan.outputs.chapters_count }}" \
+            --episode-num "${{ inputs.episode_num }}" \
+            --language "${{ inputs.language }}" \
+            --out-dir output/movie_series \
+            --stitch-only $UPLOAD_FLAG
+          cat output/movie_series/release_manifest.json
+
+      - name: Upload Movie Poster Thumbnail & Release Manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: movie-release-bundle
+          path: |
+            engine/output/movie_series/movie_thumbnail_16x9.png
+            engine/output/movie_series/release_manifest.json
+          retention-days: 7
