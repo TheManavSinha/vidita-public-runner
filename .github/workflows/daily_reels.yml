@@ -26,37 +26,65 @@ on:
         default: "public"
 
 jobs:
-  run-private-engine:
+  prepare-matrix:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 10
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+      channel_matrix: ${{ steps.gate.outputs.channel_matrix }}
     steps:
-      - name: Fast 1-Second Credential Gate (Skip Cleanly if Keys Missing)
+      - name: Fast Credential Gate & Parallel Channel Matrix
         id: gate
         env:
           PRIVATE_REPO_PAT: ${{ secrets.PRIVATE_REPO_PAT }}
           AI_KEYS_PRESENT: ${{ secrets.GEMINI_API_KEY }}${{ secrets.GEMINI_API_KEYS }}${{ secrets.GROQ_API_KEY }}${{ secrets.GROQ_API_KEYS }}${{ secrets.NVIDIA_NIM_API_KEY }}${{ secrets.NVIDIA_NIM_API_KEYS }}${{ secrets.CEREBRAS_API_KEY }}${{ secrets.SAMBANOVA_API_KEY }}${{ secrets.OPENROUTER_API_KEY }}${{ secrets.OPENROUTER_API_KEYS }}${{ secrets.COHERE_API_KEY }}${{ secrets.COHERE_API_KEYS }}${{ secrets.CLOUDFLARE_API_TOKEN }}
           UPLOAD_KEYS_PRESENT: ${{ secrets.YT_REFRESH_TOKEN_SUVABHA }}${{ secrets.YT_REFRESH_TOKEN_JYOTISH_HI }}${{ secrets.YT_REFRESH_TOKEN_JYOTISH_EN }}${{ secrets.YT_REFRESH_TOKEN_AI_TOOLS }}${{ secrets.IG_ACCESS_TOKEN_SUVABHA }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          CH_INPUT: ${{ github.event.inputs.channels || 'all' }}
         run: |
           if [ -z "$PRIVATE_REPO_PAT" ]; then
             echo "⏭️ PRIVATE_REPO_PAT not set — skipping cleanly (0 CPU wasted)."
             echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "channel_matrix=[]" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [ -z "$AI_KEYS_PRESENT" ] && [ "$DRY_RUN" != "true" ]; then
             echo "⏭️ No AI script keys configured — skipping cleanly."
             echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "channel_matrix=[]" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [ -z "$UPLOAD_KEYS_PRESENT" ] && [ "$DRY_RUN" != "true" ]; then
             echo "⏭️ No YouTube/Instagram channel upload keys configured yet — skipping cleanly."
             echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "channel_matrix=[]" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          MATRIX=$(python3 - << 'PYEOF'
+          import json, os
+          raw = os.environ.get("CH_INPUT", "all").strip()
+          if not raw or raw.lower() == "all":
+              chs = ["suvabha", "suvabha_hi", "ai_tools_daily", "jyotish_kendra_hi", "jyotish_kendra_en"]
+          else:
+              chs = [c.strip() for c in raw.split(",") if c.strip()]
+          print(json.dumps(chs))
+          PYEOF
+          )
           echo "run=true" >> "$GITHUB_OUTPUT"
+          echo "channel_matrix=$MATRIX" >> "$GITHUB_OUTPUT"
 
+  run-private-engine:
+    needs: prepare-matrix
+    if: needs.prepare-matrix.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        channel: ${{ fromJson(needs.prepare-matrix.outputs.channel_matrix) }}
+    steps:
       - name: Checkout Private Engine & Proprietary Assets (Read/Write PAT)
-        if: steps.gate.outputs.run == 'true'
         uses: actions/checkout@v4
         with:
           repository: TheManavSinha/vidita-reels-autopilot
@@ -64,28 +92,25 @@ jobs:
           path: engine
 
       - name: Set up Python 3.11
-        if: steps.gate.outputs.run == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
       - name: Set up Node 22 & HyperFrames CLI
-        if: steps.gate.outputs.run == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
-      - name: Install FFmpeg, Indian Fonts, Python deps & HyperFrames
-        if: steps.gate.outputs.run == 'true'
+      - name: Install FFmpeg, Full Indian Fonts + Libraqm, Python deps & HyperFrames
         run: |
           sudo apt-get update -y >/dev/null
-          sudo apt-get install -y ffmpeg fonts-dejavu-core fonts-noto-core fonts-lohit-deva >/dev/null
-          pip install -q --upgrade pip pillow numpy edge-tts python-dotenv requests
+          sudo apt-get install -y ffmpeg fontconfig fonts-dejavu-core fonts-noto-core fonts-noto-extra fonts-lohit-deva fonts-freefont-ttf libraqm-dev libharfbuzz0b libfribidi0 espeak-ng >/dev/null
+          fc-cache -f >/dev/null 2>&1 || true
+          pip install -q --upgrade pip pillow numpy soundfile kokoro>=0.9.4 edge-tts python-dotenv requests
           npm install -g hyperframes >/dev/null 2>&1 || true
           npx --yes hyperframes telemetry disable >/dev/null 2>&1 || true
 
-      - name: Run Multi-Channel Factory (Auto-Skips Channels Without Keys)
-        if: steps.gate.outputs.run == 'true'
+      - name: Run Factory for ${{ matrix.channel }}
         working-directory: engine
         env:
           PYTHONUNBUFFERED: "1"
@@ -120,19 +145,24 @@ jobs:
           IG_ACCESS_TOKEN_SUVABHA: ${{ secrets.IG_ACCESS_TOKEN_SUVABHA }}
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
         run: |
-          CH="${{ github.event.inputs.channels || 'all' }}"
+          CH="${{ matrix.channel }}"
           FMT="${{ github.event.inputs.format || 'short' }}"
           PRIV="${{ github.event.inputs.privacy || 'public' }}"
           DRY="${{ github.event.inputs.dry_run || 'false' }}"
           EXTRA=""
           if [ "$DRY" = "true" ]; then EXTRA="--dry-run"; fi
-          python3 reel_factory.py --channels "$CH" --format "$FMT" --privacy "$PRIV" $EXTRA
+          python3 reel_factory.py --channel "$CH" --format "$FMT" --privacy "$PRIV" $EXTRA
 
       - name: Commit Topic History Back to Private Repo Only
-        if: steps.gate.outputs.run == 'true'
         working-directory: engine
         run: |
           git config user.name "Vidita Autopilot"
           git config user.email "autopilot@users.noreply.github.com"
-          git add history.json 2>/dev/null || true
-          git diff --cached --quiet || (git commit -m "chore: update topic history" && git push origin main)
+          git add posted_history.json history.json 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update topic history (${{ matrix.channel }})"
+            for i in 1 2 3; do
+              git pull --rebase --autostash origin main && git push origin main && break
+              sleep $((i * 3))
+            done
+          fi
