@@ -38,6 +38,15 @@ on:
         type: boolean
         required: true
         default: true
+      privacy_status:
+        description: "YouTube privacy status (unlisted for QA review, public for release)"
+        type: choice
+        required: true
+        default: "unlisted"
+        options:
+          - unlisted
+          - private
+          - public
 
 jobs:
   plan:
@@ -202,6 +211,7 @@ jobs:
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YT_REFRESH_TOKEN_JYOTISH_HI: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_HI }}
           YT_REFRESH_TOKEN_JYOTISH_EN: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_EN }}
+          YOUTUBE_PRIVACY: ${{ inputs.privacy_status }}
         run: |
           cd engine
           UPLOAD_FLAG=""
