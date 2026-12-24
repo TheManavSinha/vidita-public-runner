@@ -1,0 +1,125 @@
+name: Vidita Cloud Dossier & Documentary Studio (On-Demand -> Telegram)
+
+# NO CRON SCHEDULE YET — trigger manually or from Vidita via `gh workflow run dossier_studio.yml`
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Documentary topic (e.g. Sheena Bora Case File)"
+        required: true
+        type: string
+      style:
+        description: "Visual style"
+        required: true
+        default: "dossier"
+        type: choice
+        options:
+          - dossier
+          - ink_wash
+      format:
+        description: "Aspect ratio & length"
+        required: true
+        default: "short"
+        type: choice
+        options:
+          - short
+          - long
+      language:
+        description: "Narration language"
+        required: true
+        default: "hi"
+        type: choice
+        options:
+          - hi
+          - hinglish
+          - en
+      timeline_path:
+        description: "Optional path to custom timeline.json inside vidita-reels-autopilot"
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  render-and-send-telegram:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout Private Engine (vidita-reels-autopilot)
+        uses: actions/checkout@v4
+        with:
+          repository: TheManavSinha/vidita-reels-autopilot
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
+
+      - name: Setup Python 3.11 & FFmpeg
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto fonts-noto-core fonts-dejavu-core
+          pip install -q pillow numpy opencv-python-headless scipy requests edge-tts google-genai
+
+      - name: Render Dossier Documentary on Cloud CPU (CRF 18)
+        env:
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          DOC_TOPIC: ${{ inputs.topic }}
+          DOC_STYLE: ${{ inputs.style }}
+          DOC_FORMAT: ${{ inputs.format }}
+          DOC_LANG: ${{ inputs.language }}
+          DOC_TIMELINE_PATH: ${{ inputs.timeline_path }}
+        run: |
+          python3 factory/dossier_runner.py
+
+      - name: Upload GitHub Actions Video Artifact (14-day retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: dossier-video-${{ github.run_id }}
+          path: |
+            generated_dossier/output.mp4
+            generated_dossier/summary.json
+          retention-days: 14
+
+      - name: Deliver Rendered Video Directly to Telegram Chat
+        if: always()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DOC_TOPIC: ${{ inputs.topic }}
+          DOC_STYLE: ${{ inputs.style }}
+          DOC_FORMAT: ${{ inputs.format }}
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID secret not set — artifact uploaded to GitHub Actions only."
+            exit 0
+          fi
+          MP4="generated_dossier/output.mp4"
+          if [ ! -f "$MP4" ]; then
+            curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage"               -d "chat_id=${TELEGRAM_CHAT_ID}"               --data-urlencode "text=Dossier render failed for: ${DOC_TOPIC}
+Inspect run: ${RUN_URL}" > /dev/null
+            exit 0
+          fi
+
+          SIZE_BYTES=$(stat -c%s "$MP4")
+          SEND_FILE="$MP4"
+          NOTE="Full CRF-18 master attached directly."
+          # Telegram Bot API limit is 50 MB; if larger, compress a <=44 MB preview for Telegram & link full artifact
+          if [ "$SIZE_BYTES" -gt 48000000 ]; then
+            ffmpeg -y -i "$MP4" -vf "scale='min(1280,iw)':-2" -c:v libx264 -preset fast -crf 28 -c:a aac -b:a 128k -movflags +faststart generated_dossier/telegram_preview.mp4
+            SEND_FILE="generated_dossier/telegram_preview.mp4"
+            NOTE="Preview sent here (master is $((SIZE_BYTES / 1048576)) MB). Download full CRF-18 master from Artifact: ${RUN_URL}"
+          fi
+
+          CAPTION="🎬 Dossier Studio Render Ready
+Topic: ${DOC_TOPIC}
+Style: ${DOC_STYLE} | Format: ${DOC_FORMAT}
+${NOTE}
+Run: ${RUN_URL}"
+
+          curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo"             -F "chat_id=${TELEGRAM_CHAT_ID}"             -F "video=@${SEND_FILE}"             -F "supports_streaming=true"             -F "caption=${CAPTION}" > /dev/null
+          echo "[OK] Delivered rendered video to Telegram chat."
