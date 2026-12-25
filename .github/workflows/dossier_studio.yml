@@ -20,13 +20,14 @@ on:
           - geopolitics
           - mystery
       style:
-        description: "Visual style"
+        description: "Visual style (dossier, ink_wash, or standalone remotion_explainer)"
         required: true
         default: "dossier"
         type: choice
         options:
           - dossier
           - ink_wash
+          - remotion_explainer
       format:
         description: "Paired Long+Short (both), 9:16 Hook Short, or 16:9 Long Documentary"
         required: true
@@ -67,10 +68,29 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install Dependencies
+      - name: Install Python & Media Dependencies
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto fonts-noto-core fonts-dejavu-core fonts-liberation
           pip install -q pillow numpy opencv-python-headless scipy requests edge-tts google-genai
+
+      - name: Setup Node.js 20 for On-Demand Remotion + React-Spring (Financial / Explainer Only)
+        if: inputs.category == 'financial' || inputs.style == 'remotion_explainer'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Cache Remotion Studio Dependencies
+        if: inputs.category == 'financial' || inputs.style == 'remotion_explainer'
+        uses: actions/cache@v4
+        with:
+          path: factory/remotion_studio/node_modules
+          key: ${{ runner.os }}-remotion-${{ hashFiles('factory/remotion_studio/package.json') }}
+
+      - name: Install Remotion + React-Spring (Only When Required)
+        if: inputs.category == 'financial' || inputs.style == 'remotion_explainer'
+        run: |
+          cd factory/remotion_studio
+          npm install --no-audit --no-fund
 
       - name: Render Dossier Documentary on Cloud CPU (CRF 18)
         env:
@@ -136,7 +156,7 @@ jobs:
             fi
 
             LABEL=$([ "$TAG" = "long" ] && echo "16:9 Full Documentary" || echo "9:16 Hook Short")
-            CAPTION=$(printf "🎬 Dossier Studio v4 Ready (%s)\nTopic: %s\nGenre: %s | Style: %s\n%s\nRun: %s" "${LABEL}" "${DOC_TOPIC}" "${DOC_CATEGORY}" "${DOC_STYLE}" "${NOTE}" "${RUN_URL}")
+            CAPTION=$(printf "🎬 Dossier Studio v5.5 Ready (%s)\nTopic: %s\nGenre: %s | Style: %s\n%s\nRun: %s" "${LABEL}" "${DOC_TOPIC}" "${DOC_CATEGORY}" "${DOC_STYLE}" "${NOTE}" "${RUN_URL}")
 
             RESP=$(curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo" \
               -F "chat_id=${TELEGRAM_CHAT_ID}" \
