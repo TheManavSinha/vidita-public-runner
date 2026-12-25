@@ -5,9 +5,20 @@ on:
   workflow_dispatch:
     inputs:
       topic:
-        description: "Documentary topic (e.g. Sheena Bora Murder Case)"
+        description: "Global documentary topic (e.g. FTX Collapse, Enron Scandal, Sheena Bora Case, DB Cooper)"
         required: true
         type: string
+      category:
+        description: "Documentary genre / investigative lens"
+        required: true
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - crime
+          - financial
+          - geopolitics
+          - mystery
       style:
         description: "Visual style"
         required: true
@@ -72,9 +83,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID_2: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_2 }}
           CLOUDFLARE_API_TOKEN_2: ${{ secrets.CLOUDFLARE_API_TOKEN_2 }}
           HF_API_TOKEN: ${{ secrets.HF_API_TOKEN }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
           DOC_TOPIC: ${{ inputs.topic }}
+          DOC_CATEGORY: ${{ inputs.category }}
           DOC_STYLE: ${{ inputs.style }}
           DOC_FORMAT: ${{ inputs.format }}
           DOC_LANG: ${{ inputs.language }}
@@ -97,6 +110,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           DOC_TOPIC: ${{ inputs.topic }}
+          DOC_CATEGORY: ${{ inputs.category }}
           DOC_STYLE: ${{ inputs.style }}
           DOC_FORMAT: ${{ inputs.format }}
           RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -122,7 +136,7 @@ jobs:
             fi
 
             LABEL=$([ "$TAG" = "long" ] && echo "16:9 Full Documentary" || echo "9:16 Hook Short")
-            CAPTION=$(printf "🎬 Dossier Studio Ready (%s)\nTopic: %s\nStyle: %s\n%s\nRun: %s" "${LABEL}" "${DOC_TOPIC}" "${DOC_STYLE}" "${NOTE}" "${RUN_URL}")
+            CAPTION=$(printf "🎬 Dossier Studio v4 Ready (%s)\nTopic: %s\nGenre: %s | Style: %s\n%s\nRun: %s" "${LABEL}" "${DOC_TOPIC}" "${DOC_CATEGORY}" "${DOC_STYLE}" "${NOTE}" "${RUN_URL}")
 
             RESP=$(curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo" \
               -F "chat_id=${TELEGRAM_CHAT_ID}" \
