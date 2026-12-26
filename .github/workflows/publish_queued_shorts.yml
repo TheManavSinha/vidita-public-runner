@@ -1,0 +1,90 @@
+name: Drip-Feed Queued Shorts (All 4 Channels)
+
+on:
+  schedule:
+    # Daily drip-feed at 13:00 UTC (6:30 PM IST) — uploads at most 1 queued Short per channel/day
+    - cron: "0 13 * * *"
+  workflow_dispatch:
+    inputs:
+      channels:
+        description: "all, or comma-separated (ai_tools_daily,jyotish_kendra_hi,jyotish_kendra_en,suvabha)"
+        required: false
+        default: "all"
+      max_per_channel:
+        description: "Max Shorts to upload per channel in this run"
+        required: false
+        default: "1"
+      privacy:
+        description: "unlisted (default for safe QA), public, or private"
+        required: false
+        default: "unlisted"
+      dry_run:
+        description: "Dry run without uploading (true/false)"
+        required: false
+        default: "false"
+
+jobs:
+  drip-feed-queued-shorts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Credential Gate
+        env:
+          PRIVATE_REPO_PAT: ${{ secrets.PRIVATE_REPO_PAT }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+        run: |
+          if [ -z "$PRIVATE_REPO_PAT" ] || [ -z "$YOUTUBE_CLIENT_ID" ] || [ -z "$YOUTUBE_CLIENT_SECRET" ]; then
+            echo "Missing PRIVATE_REPO_PAT / YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET."
+            exit 1
+          fi
+
+      - name: Checkout Private Engine (vidita-reels-autopilot)
+        uses: actions/checkout@v4
+        with:
+          repository: TheManavSinha/vidita-reels-autopilot
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
+          path: engine
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run Multi-Channel Drip-Feed Uploader
+        working-directory: engine
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN_AI_TOOLS: ${{ secrets.YT_REFRESH_TOKEN_AI_TOOLS }}
+          YT_REFRESH_TOKEN_JYOTISH_HI: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_HI }}
+          YT_REFRESH_TOKEN_JYOTISH_EN: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_EN }}
+          YT_REFRESH_TOKEN_SUVABHA: ${{ secrets.YT_REFRESH_TOKEN_SUVABHA }}
+        run: |
+          # Cron runs publish `public` (1/day/channel); manual runs default to `unlisted` unless overridden
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            PRIVACY="public"
+            CHANNELS="all"
+            MAX_PER="1"
+            DRY_FLAG=""
+          else
+            PRIVACY="${{ github.event.inputs.privacy || 'unlisted' }}"
+            CHANNELS="${{ github.event.inputs.channels || 'all' }}"
+            MAX_PER="${{ github.event.inputs.max_per_channel || '1' }}"
+            DRY_FLAG=""
+            if [ "${{ github.event.inputs.dry_run || 'false' }}" = "true" ]; then
+              DRY_FLAG="--dry-run"
+            fi
+          fi
+          python3 factory/upload_queued_shorts.py             --channels "$CHANNELS"             --max-per-channel "$MAX_PER"             --privacy "$PRIVACY"             $DRY_FLAG
+
+      - name: Save Published State Back to Private Repo
+        working-directory: engine
+        run: |
+          git config user.name "Vidita Autopilot"
+          git config user.email "autopilot@vidita.local"
+          if [ -f queued_shorts/published.json ]; then
+            git add queued_shorts/published.json
+            git commit -m "chore: record drip-fed YouTube Shorts" || true
+            git push origin main || true
+          fi
