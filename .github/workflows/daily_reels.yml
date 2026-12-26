@@ -2,10 +2,8 @@ name: Public Runner — Multi-Channel Reels Autopilot
 
 on:
   schedule:
-    - cron: "17 2 * * *"
-    - cron: "47 7 * * *"
-    - cron: "47 13 * * *"
-    - cron: "37 4 * * 0"
+    # 9:30 PM IST daily = 16:00 UTC
+    - cron: "0 16 * * *"
   workflow_dispatch:
     inputs:
       channels:
