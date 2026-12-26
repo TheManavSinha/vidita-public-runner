@@ -2,8 +2,8 @@ name: Public Runner — Multi-Channel Reels Autopilot
 
 on:
   schedule:
-    # 9:30 PM IST daily = 16:00 UTC
-    - cron: "0 16 * * *"
+    # 7:30 PM IST daily = 14:00 UTC
+    - cron: "0 14 * * *"
   workflow_dispatch:
     inputs:
       channels:
@@ -137,6 +137,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID_2: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_2 }}
           CLOUDFLARE_API_TOKEN_2: ${{ secrets.CLOUDFLARE_API_TOKEN_2 }}
+          CLOUDFLARE_ACCOUNT_ID_3: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_3 }}
+          CLOUDFLARE_API_TOKEN_3: ${{ secrets.CLOUDFLARE_API_TOKEN_3 }}
           HF_TOKEN: ${{ secrets.HF_API_TOKEN }}
           HF_API_TOKEN: ${{ secrets.HF_API_TOKEN }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
