@@ -2,8 +2,8 @@ name: Public Runner — Multi-Channel Reels Autopilot
 
 on:
   schedule:
-    # 7:30 PM IST daily = 14:00 UTC
-    - cron: "0 14 * * *"
+    # 7:17 PM IST daily = 13:47 UTC (off-minute avoids :00 UTC cron delays/drops)
+    - cron: "47 13 * * *"
   workflow_dispatch:
     inputs:
       channels:
@@ -22,6 +22,14 @@ on:
         description: "public, unlisted, or private"
         required: false
         default: "public"
+      en_tts_rate:
+        description: "English narration speed (e.g. +15%)"
+        required: false
+        default: "+15%"
+      hi_tts_rate:
+        description: "Hindi narration speed (e.g. +19%)"
+        required: false
+        default: "+19%"
 
 jobs:
   prepare-matrix:
@@ -112,7 +120,7 @@ jobs:
           sudo apt-get update -y >/dev/null
           sudo apt-get install -y ffmpeg fontconfig fonts-dejavu-core fonts-noto-core fonts-noto-extra fonts-lohit-deva fonts-freefont-ttf libraqm-dev libharfbuzz0b libfribidi0 espeak-ng >/dev/null
           fc-cache -f >/dev/null 2>&1 || true
-          pip install -q --upgrade pip pillow numpy soundfile "torch>=2.6,<2.8" kokoro>=0.9.4 edge-tts python-dotenv requests
+          pip install -q --upgrade pip pillow numpy soundfile "torch>=2.6,<2.8" "kokoro>=0.9.4" edge-tts python-dotenv requests
           npm install -g hyperframes >/dev/null 2>&1 || true
           npx --yes hyperframes telemetry disable >/dev/null 2>&1 || true
 
@@ -121,6 +129,8 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           HYPERFRAMES_NO_TELEMETRY: "1"
+          EN_TTS_RATE: ${{ github.event.inputs.en_tts_rate || '+15%' }}
+          HI_TTS_RATE: ${{ github.event.inputs.hi_tts_rate || '+19%' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
