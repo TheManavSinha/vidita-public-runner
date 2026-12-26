@@ -30,6 +30,18 @@ on:
         description: "Hindi narration speed (e.g. +19%)"
         required: false
         default: "+19%"
+      api_priority:
+        description: "LLM API priority order (comma-separated)"
+        required: false
+        default: "xkiro,nvidia_nim,gemini,groq"
+      en_voice_priority:
+        description: "English TTS priority (kokoro,xkiro,edge or xkiro,kokoro,edge)"
+        required: false
+        default: "kokoro,xkiro,edge"
+      hi_voice_priority:
+        description: "Hindi TTS priority (sarvam,xkiro,edge)"
+        required: false
+        default: "sarvam,xkiro,edge"
 
 jobs:
   prepare-matrix:
@@ -43,7 +55,7 @@ jobs:
         id: gate
         env:
           PRIVATE_REPO_PAT: ${{ secrets.PRIVATE_REPO_PAT }}
-          AI_KEYS_PRESENT: ${{ secrets.GEMINI_API_KEY }}${{ secrets.GEMINI_API_KEYS }}${{ secrets.GROQ_API_KEY }}${{ secrets.GROQ_API_KEYS }}${{ secrets.NVIDIA_NIM_API_KEY }}${{ secrets.NVIDIA_NIM_API_KEYS }}${{ secrets.CEREBRAS_API_KEY }}${{ secrets.SAMBANOVA_API_KEY }}${{ secrets.OPENROUTER_API_KEY }}${{ secrets.OPENROUTER_API_KEYS }}${{ secrets.COHERE_API_KEY }}${{ secrets.COHERE_API_KEYS }}${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AI_KEYS_PRESENT: ${{ secrets.GEMINI_API_KEY }}${{ secrets.GEMINI_API_KEYS }}${{ secrets.GROQ_API_KEY }}${{ secrets.GROQ_API_KEYS }}${{ secrets.NVIDIA_NIM_API_KEY }}${{ secrets.NVIDIA_NIM_API_KEYS }}${{ secrets.CEREBRAS_API_KEY }}${{ secrets.SAMBANOVA_API_KEY }}${{ secrets.OPENROUTER_API_KEY }}${{ secrets.OPENROUTER_API_KEYS }}${{ secrets.COHERE_API_KEY }}${{ secrets.COHERE_API_KEYS }}${{ secrets.CLOUDFLARE_API_TOKEN }}${{ secrets.XKIRO_API_KEY }}${{ secrets.XKIRO_API_KEYS }}
           UPLOAD_KEYS_PRESENT: ${{ secrets.YT_REFRESH_TOKEN_SUVABHA }}${{ secrets.YT_REFRESH_TOKEN_JYOTISH_HI }}${{ secrets.YT_REFRESH_TOKEN_JYOTISH_EN }}${{ secrets.YT_REFRESH_TOKEN_AI_TOOLS }}${{ secrets.IG_ACCESS_TOKEN_SUVABHA || secrets.META_SUVABHA_ACCESS_TOKEN }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
           CH_INPUT: ${{ github.event.inputs.channels || 'all' }}
@@ -131,6 +143,11 @@ jobs:
           HYPERFRAMES_NO_TELEMETRY: "1"
           EN_TTS_RATE: ${{ github.event.inputs.en_tts_rate || '+15%' }}
           HI_TTS_RATE: ${{ github.event.inputs.hi_tts_rate || '+19%' }}
+          API_PRIORITY: ${{ github.event.inputs.api_priority || 'xkiro,nvidia_nim,gemini,groq' }}
+          EN_VOICE_PRIORITY: ${{ github.event.inputs.en_voice_priority || 'kokoro,xkiro,edge' }}
+          HI_VOICE_PRIORITY: ${{ github.event.inputs.hi_voice_priority || 'sarvam,xkiro,edge' }}
+          XKIRO_API_KEY: ${{ secrets.XKIRO_API_KEY }}
+          XKIRO_API_KEYS: ${{ secrets.XKIRO_API_KEYS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
