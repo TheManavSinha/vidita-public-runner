@@ -1,12 +1,15 @@
-name: Vidita Cloud Dossier & Documentary Studio (On-Demand -> Telegram)
+name: UnsealedFiles Daily Dossier Studio (Long 16:9 + Short 9:16)
 
-# NO CRON SCHEDULE YET — trigger manually or from Vidita via `gh workflow run dossier_studio.yml`
 on:
+  schedule:
+    # Runs daily at 11:30 UTC (5:00 PM IST) — paired Long Documentary + Hook Short on the same topic
+    - cron: "30 11 * * *"
   workflow_dispatch:
     inputs:
       topic:
-        description: "Global documentary topic (e.g. FTX Collapse, Enron Scandal, Sheena Bora Case, DB Cooper)"
-        required: true
+        description: "Optional topic override (leave blank to auto-pick today's financial/crime case file)"
+        required: false
+        default: ""
         type: string
       category:
         description: "Documentary genre / investigative lens"
@@ -20,14 +23,13 @@ on:
           - geopolitics
           - mystery
       style:
-        description: "Visual style (dossier, ink_wash, or standalone remotion_explainer)"
+        description: "Visual style"
         required: true
         default: "dossier"
         type: choice
         options:
           - dossier
           - ink_wash
-          - remotion_explainer
       format:
         description: "Paired Long+Short (both), 9:16 Hook Short, or 16:9 Long Documentary"
         required: true
@@ -38,22 +40,35 @@ on:
           - short
           - long
       language:
-        description: "Narration language"
+        description: "Primary narration language (YouTube Auto-Dubbing + 13-lang localizations handle the rest)"
         required: true
-        default: "hi"
+        default: "en"
         type: choice
         options:
+          - en
           - hi
           - hinglish
-          - en
+      privacy:
+        description: "YouTube upload privacy"
+        required: true
+        default: "public"
+        type: choice
+        options:
+          - public
+          - unlisted
+          - private
       timeline_path:
         description: "Optional path to custom timeline.json inside vidita-reels-autopilot"
         required: false
         default: ""
         type: string
 
+concurrency:
+  group: unsealedfiles-dossier-studio
+  cancel-in-progress: false
+
 jobs:
-  render-and-send-telegram:
+  render-and-publish-unsealedfiles:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -68,31 +83,33 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install Python & Media Dependencies
+      - name: Install Dependencies
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto fonts-noto-core fonts-dejavu-core fonts-liberation
           pip install -q pillow numpy opencv-python-headless scipy requests edge-tts google-genai
 
-      - name: Setup Node.js 20 for On-Demand Remotion + React-Spring (Financial / Explainer Only)
-        if: inputs.category == 'financial' || inputs.style == 'remotion_explainer'
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
-      - name: Cache Remotion Studio Dependencies
-        if: inputs.category == 'financial' || inputs.style == 'remotion_explainer'
-        uses: actions/cache@v4
-        with:
-          path: factory/remotion_studio/node_modules
-          key: ${{ runner.os }}-remotion-${{ hashFiles('factory/remotion_studio/package.json') }}
-
-      - name: Install Remotion + React-Spring (Only When Required)
-        if: inputs.category == 'financial' || inputs.style == 'remotion_explainer'
+      - name: Resolve Daily Topic & Genre (Paired Long + Short)
+        id: topic
+        env:
+          IN_TOPIC: ${{ inputs.topic }}
+          IN_CATEGORY: ${{ inputs.category }}
+          IN_STYLE: ${{ inputs.style }}
+          IN_FORMAT: ${{ inputs.format }}
+          IN_LANG: ${{ inputs.language }}
+          IN_PRIVACY: ${{ inputs.privacy }}
         run: |
-          cd factory/remotion_studio
-          npm install --no-audit --no-fund
+          if [ -n "$IN_TOPIC" ]; then
+            echo "DOC_TOPIC=$IN_TOPIC" >> "$GITHUB_ENV"
+            echo "DOC_CATEGORY=${IN_CATEGORY:-auto}" >> "$GITHUB_ENV"
+          else
+            python3 factory/dossier_daily_publisher.py --pick-topic >> "$GITHUB_ENV"
+          fi
+          echo "DOC_STYLE=${IN_STYLE:-dossier}" >> "$GITHUB_ENV"
+          echo "DOC_FORMAT=${IN_FORMAT:-both}" >> "$GITHUB_ENV"
+          echo "DOC_LANG=${IN_LANG:-en}" >> "$GITHUB_ENV"
+          echo "YOUTUBE_PRIVACY=${IN_PRIVACY:-public}" >> "$GITHUB_ENV"
 
-      - name: Render Dossier Documentary on Cloud CPU (CRF 18)
+      - name: Render Paired Dossier Documentary + Short on Cloud CPU (CRF 18)
         env:
           GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
           OPENROUTER_API_KEYS: ${{ secrets.OPENROUTER_API_KEYS }}
@@ -102,44 +119,61 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID_2: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_2 }}
           CLOUDFLARE_API_TOKEN_2: ${{ secrets.CLOUDFLARE_API_TOKEN_2 }}
-          CLOUDFLARE_ACCOUNT_ID_3: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_3 }}
-          CLOUDFLARE_API_TOKEN_3: ${{ secrets.CLOUDFLARE_API_TOKEN_3 }}
           HF_API_TOKEN: ${{ secrets.HF_API_TOKEN }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
-          DOC_TOPIC: ${{ inputs.topic }}
-          DOC_CATEGORY: ${{ inputs.category }}
-          DOC_STYLE: ${{ inputs.style }}
-          DOC_FORMAT: ${{ inputs.format }}
-          DOC_LANG: ${{ inputs.language }}
           DOC_TIMELINE_PATH: ${{ inputs.timeline_path }}
         run: |
+          echo "Rendering UnsealedFiles paired dossier: $DOC_TOPIC ($DOC_CATEGORY | $DOC_FORMAT | $DOC_LANG)"
           python3 factory/dossier_runner.py
+
+      - name: Publish Long (16:9) + Short (9:16) to UnsealedFiles YouTube + 13-Lang Localizations
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN_DOSSIER: ${{ secrets.YT_REFRESH_TOKEN_DOSSIER }}
+          YT_CHANNEL_ID_DOSSIER: "UCnExhNot8Tsid_I_G-GOKFA"
+          YT_USER_ID_DOSSIER: "nExhNot8Tsid_I_G-GOKFA"
+          XKIRO_API_KEYS: ${{ secrets.XKIRO_API_KEYS }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+        run: |
+          python3 factory/dossier_daily_publisher.py --publish
 
       - name: Upload GitHub Actions Video Artifacts (14-day retention)
         uses: actions/upload-artifact@v4
         with:
-          name: dossier-video-${{ github.run_id }}
+          name: unsealedfiles-dossier-${{ github.run_id }}
           path: |
             generated_dossier/output_*.mp4
             generated_dossier/summary.json
+            generated_dossier/youtube_publish.json
           retention-days: 14
 
-      - name: Deliver Rendered Video(s) Directly to Telegram Chat
+      - name: Deliver Summary & Preview(s) to Telegram Chat
         if: always()
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          DOC_TOPIC: ${{ inputs.topic }}
-          DOC_CATEGORY: ${{ inputs.category }}
-          DOC_STYLE: ${{ inputs.style }}
-          DOC_FORMAT: ${{ inputs.format }}
           RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
-            echo "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID secret not set — artifact uploaded to GitHub Actions only."
+            echo "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID secret not set — skipping Telegram."
             exit 0
+          fi
+
+          YT_SUMMARY=""
+          if [ -f "generated_dossier/youtube_publish.json" ]; then
+            YT_SUMMARY=$(python3 -c '
+import json
+d = json.load(open("generated_dossier/youtube_publish.json"))
+u = d.get("uploads", {})
+lines = []
+if "long" in u: lines.append("Long: " + u["long"]["url"])
+if "short" in u: lines.append("Short: " + u["short"]["url"])
+print("\n".join(lines))
+' 2>/dev/null || true)
           fi
 
           SENT=0
@@ -150,15 +184,15 @@ jobs:
             fi
             SIZE_BYTES=$(stat -c%s "$MP4")
             SEND_FILE="$MP4"
-            NOTE="Full CRF-18 master attached directly."
+            NOTE="Full CRF-18 master attached."
             if [ "$SIZE_BYTES" -gt 48000000 ]; then
               ffmpeg -y -i "$MP4" -vf "scale='min(1280,iw)':-2" -c:v libx264 -preset fast -crf 28 -c:a aac -b:a 128k -movflags +faststart "generated_dossier/telegram_preview_${TAG}.mp4"
               SEND_FILE="generated_dossier/telegram_preview_${TAG}.mp4"
-              NOTE="Preview sent here (master is $((SIZE_BYTES / 1048576)) MB). Download full CRF-18 master from Artifact: ${RUN_URL}"
+              NOTE="Preview sent (master is $((SIZE_BYTES / 1048576)) MB)."
             fi
 
             LABEL=$([ "$TAG" = "long" ] && echo "16:9 Full Documentary" || echo "9:16 Hook Short")
-            CAPTION=$(printf "🎬 Dossier Studio v5.5 Ready (%s)\nTopic: %s\nGenre: %s | Style: %s\n%s\nRun: %s" "${LABEL}" "${DOC_TOPIC}" "${DOC_CATEGORY}" "${DOC_STYLE}" "${NOTE}" "${RUN_URL}")
+            CAPTION=$(printf "🎬 UnsealedFiles Ready (%s)\nTopic: %s\n%s\n%s\nRun: %s" "${LABEL}" "${DOC_TOPIC}" "${YT_SUMMARY}" "${NOTE}" "${RUN_URL}")
 
             RESP=$(curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo" \
               -F "chat_id=${TELEGRAM_CHAT_ID}" \
@@ -169,7 +203,7 @@ jobs:
           done
 
           if [ "$SENT" -eq 0 ]; then
-            MSG=$(printf "Dossier render failed for: %s\nInspect run: %s" "${DOC_TOPIC}" "${RUN_URL}")
+            MSG=$(printf "UnsealedFiles dossier render failed for: %s\nInspect run: %s" "${DOC_TOPIC}" "${RUN_URL}")
             curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
               -d "chat_id=${TELEGRAM_CHAT_ID}" \
               --data-urlencode "text=${MSG}" | head -c 240
