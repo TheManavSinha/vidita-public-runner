@@ -1,0 +1,73 @@
+name: Auto-Refill Dual-Engine Shorts Factory
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Engine mode"
+        required: true
+        type: choice
+        options:
+          - lineage_tree
+          - yatodharma
+          - hyperframes
+        default: lineage_tree
+      channel:
+        description: "Target channel queue"
+        required: true
+        type: choice
+        options:
+          - jyotish_kendra_en
+          - jyotish_kendra_hi
+          - ai_tools_daily
+        default: jyotish_kendra_en
+      topic:
+        description: "Topic for the Short"
+        required: true
+        default: "Ramayana Surya Vansha: The Complete Family Tree of Lord Rama"
+      palette:
+        description: "Optional non-blue palette (leave blank for auto)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  render_and_queue:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout vidita-reels-autopilot
+        uses: actions/checkout@v4
+        with:
+          repository: TheManavSinha/vidita-reels-autopilot
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
+
+      - name: Install Chromium, FFmpeg, Fonts & Python Deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra
+          sudo apt-get install -y -qq chromium-browser || sudo apt-get install -y -qq chromium
+          pip install --quiet websockets edge-tts
+
+      - name: Generate & Render Short via Free LLM API
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_API_KEYS }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY || secrets.GROQ_API_KEYS }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.NVIDIA_NIM_API_KEYS }}
+          COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
+        run: |
+          python3 factory/generate_dual_storyboard.py \
+            --mode "${{ github.event.inputs.mode }}" \
+            --channel "${{ github.event.inputs.channel }}" \
+            --topic "${{ github.event.inputs.topic }}" \
+            --palette "${{ github.event.inputs.palette }}" \
+            --repo-root .
+
+      - name: Commit & Push to Daily Drip-Feed Queue
+        run: |
+          git config user.name "vidita-factory-bot"
+          git config user.email "vidita-factory@users.noreply.github.com"
+          git add queued_shorts/ factory/storyboards/
+          git diff --cached --quiet || git commit -m "feat(auto): queue ${{ github.event.inputs.mode }} Short for ${{ github.event.inputs.channel }}"
+          git push origin main

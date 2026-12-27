@@ -1,0 +1,153 @@
+name: Off-Peak Auto-Refill Shorts Factory (03:17 AM IST)
+
+# Runs daily at 03:17 AM IST (21:47 UTC) — completely off-peak and far from
+# your 6:30 PM IST (13:00 UTC) publish_queued_shorts.yml cron.
+# Automatically picks whichever channel has the fewest queued Shorts (cap: 5/channel),
+# generates 1 fresh non-repeated Short using free LLM APIs + deep-voice Hindi/Sanskrit TTS
+# + headless Chromium, and pushes straight into queued_shorts/.
+
+on:
+  schedule:
+    - cron: "47 21 * * *"
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Force a specific channel (leave 'auto' to refill lowest queue)"
+        type: choice
+        options:
+          - auto
+          - ai_tools_daily
+          - jyotish_kendra_en
+          - jyotish_kendra_hi
+        default: auto
+      mode:
+        description: "Engine mode"
+        type: choice
+        options:
+          - auto
+          - lineage_tree
+          - yatodharma
+          - hyperframes
+        default: auto
+      topic:
+        description: "Optional custom topic (leave blank for auto-picked fresh topic)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vidita-offpeak-factory
+  cancel-in-progress: false
+
+jobs:
+  refill_one_short:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout vidita-reels-autopilot
+        uses: actions/checkout@v4
+        with:
+          repository: TheManavSinha/vidita-reels-autopilot
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
+
+      - name: Install Chromium, FFmpeg, Fonts & Python Deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra
+          sudo apt-get install -y -qq chromium-browser || sudo apt-get install -y -qq chromium
+          pip install --quiet websockets edge-tts
+
+      - name: Pick Channel, Engine Mode, Palette & Fresh Topic
+        id: pick
+        run: |
+          python3 - << 'EOF'
+          import json, os, random
+          from pathlib import Path
+
+          req_ch = "${{ github.event.inputs.channel || 'auto' }}"
+          req_mode = "${{ github.event.inputs.mode || 'auto' }}"
+          req_topic = """${{ github.event.inputs.topic || '' }}""".strip()
+
+          TOPICS = {
+              "ai_tools_daily": [
+                  "Why Local Small AI Models Beat Cloud APIs for Daily Automation",
+                  "How MCP Connects AI Agents Directly to Your Browser and Files",
+                  "RAG vs Long Context: Why Vector Memory Still Wins in 2026",
+                  "Multi-Agent Orchestration: Planner, Executor, Verifier Explained",
+              ],
+              "jyotish_kendra_en": [
+                  "Ramayana Surya Vansha: The Complete Royal Family Tree of Lord Rama",
+                  "Navagraha: The 9 Cosmic Planets and Their Sacred Vehicles",
+                  "The 12 Jyotirlingas: Where Each Sacred Light Appeared in India",
+                  "Samudra Manthan: The 14 Cosmic Treasures Pulled from the Ocean",
+              ],
+              "jyotish_kendra_hi": [
+                  "रामायण सूर्यवंश: प्रभु श्री राम की संपूर्ण वंशावली का रहस्य",
+                  "समुद्र मंथन से निकले 14 दिव्य रत्नों का वास्तविक अर्थ",
+                  "नवग्रहों के 9 वाहन और उनका ज्योतिषीय महत्व",
+                  "कुरुक्षेत्र से पहले श्री कृष्ण का विराट रूप: गीता अध्याय 11",
+              ],
+          }
+          PALETTES = {
+              "ai_tools_daily": ["volcanic_amber", "emerald_matrix", "copper_rose", "imperial_violet", "saffron_graphite"],
+              "jyotish_kendra_en": ["temple_maroon", "sacred_emerald", "royal_violet", "saffron_ember", "copper_obsidian"],
+              "jyotish_kendra_hi": ["saffron_ember", "royal_violet", "temple_maroon", "sacred_emerald", "copper_obsidian"],
+          }
+
+          if req_ch == "auto":
+              counts = {}
+              for ch in TOPICS:
+                  d = Path("queued_shorts") / ch
+                  counts[ch] = len(list(d.glob("*.mp4"))) if d.is_dir() else 0
+              # Skip refill if every channel already has 5+ queued Shorts
+              if min(counts.values()) >= 5:
+                  print("QUEUE_FULL=true")
+                  with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+                      f.write("skip=true\n")
+                  raise SystemExit(0)
+              ch = min(counts, key=counts.get)
+          else:
+              ch = req_ch
+
+          if req_mode == "auto":
+              mode = "hyperframes" if ch == "ai_tools_daily" else random.choice(["lineage_tree", "yatodharma"])
+          else:
+              mode = req_mode
+
+          topic = req_topic or random.choice(TOPICS[ch])
+          palette = random.choice(PALETTES[ch])
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("skip=false\n")
+              f.write(f"channel={ch}\n")
+              f.write(f"mode={mode}\n")
+              f.write(f"topic={topic}\n")
+              f.write(f"palette={palette}\n")
+          print(f"SELECTED channel={ch} mode={mode} palette={palette} topic={topic}")
+          EOF
+
+      - name: Generate & Render Short (Off-Peak Free Compute)
+        if: steps.pick.outputs.skip != 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_API_KEYS }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY || secrets.GROQ_API_KEYS }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.NVIDIA_NIM_API_KEYS }}
+          COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
+        run: |
+          python3 factory/generate_dual_storyboard.py \
+            --mode "${{ steps.pick.outputs.mode }}" \
+            --channel "${{ steps.pick.outputs.channel }}" \
+            --topic "${{ steps.pick.outputs.topic }}" \
+            --palette "${{ steps.pick.outputs.palette }}" \
+            --repo-root .
+
+      - name: Commit & Push to Daily Drip-Feed Queue
+        if: steps.pick.outputs.skip != 'true'
+        run: |
+          git config user.name "vidita-factory-bot"
+          git config user.email "vidita-factory@users.noreply.github.com"
+          git add queued_shorts/ factory/storyboards/
+          git diff --cached --quiet || git commit -m "chore(offpeak): auto-queue ${{ steps.pick.outputs.mode }} Short for ${{ steps.pick.outputs.channel }}"
+          git push origin main

@@ -1,0 +1,69 @@
+name: Auto-Refill Yatodharma Illustrated Shorts
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Vedic/Mythology topic (e.g. 'Shiva Complete Family Tree')"
+        required: true
+        default: "Navagraha: The 9 Cosmic Forces and Their Sacred Vehicles"
+      channel:
+        description: "Target channel queue"
+        required: true
+        type: choice
+        options:
+          - jyotish_kendra_en
+          - jyotish_kendra_hi
+        default: jyotish_kendra_en
+      palette:
+        description: "Non-blue color palette"
+        required: false
+        type: choice
+        options:
+          - temple_maroon
+          - sacred_emerald
+          - royal_violet
+          - saffron_ember
+          - copper_obsidian
+        default: sacred_emerald
+
+permissions:
+  contents: write
+
+jobs:
+  generate_and_queue:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout vidita-reels-autopilot
+        uses: actions/checkout@v4
+        with:
+          repository: TheManavSinha/vidita-reels-autopilot
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
+
+      - name: Setup Python & Playwright Chromium + FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra
+          sudo apt-get install -y -qq chromium-browser || sudo apt-get install -y -qq chromium
+          pip install --quiet websockets edge-tts
+
+      - name: Generate & Queue @Yatodharma Illustrated Short
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_API_KEYS }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY || secrets.GROQ_API_KEYS }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.NVIDIA_NIM_API_KEYS }}
+          COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
+        run: |
+          python3 factory/generate_yatodharma_storyboard.py \
+            --topic "${{ github.event.inputs.topic }}" \
+            --channel "${{ github.event.inputs.channel }}" \
+            --palette "${{ github.event.inputs.palette }}" \
+            --repo-root .
+
+      - name: Commit & Push to Daily Drip-Feed Queue
+        run: |
+          git config user.name "vidita-factory-bot"
+          git config user.email "vidita-factory@users.noreply.github.com"
+          git add queued_shorts/ factory/storyboards/
+          git diff --cached --quiet || git commit -m "feat(auto): queue Yatodharma Short for ${{ github.event.inputs.channel }}"
+          git push origin main

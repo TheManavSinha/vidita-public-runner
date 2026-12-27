@@ -1,0 +1,160 @@
+name: Long-Form 16:9 & Multi-Hour Movie Matrix Factory
+
+# Zero image-gen / Sarvam quota burn mode available via kokoro_en.
+# All uploads default to UNLISTED. Supports batch Shorts or 5/10/15+ min English videos.
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Video or Movie Topic"
+        required: true
+        default: "The Hidden Science of Vedic Time & Dashavatara"
+      duration_min:
+        description: "Target duration in minutes (5, 10, 15, 60, 120, 180)"
+        required: true
+        type: choice
+        options: ["5", "10", "15", "60", "120", "180"]
+        default: "10"
+      num_videos:
+        description: "Number of videos to queue in this run (1-4)"
+        required: false
+        default: "1"
+      channel:
+        description: "Channel / Language"
+        required: true
+        type: choice
+        options: ["jyotish_kendra_en", "ai_tools_daily", "jyotish_kendra_hi"]
+        default: jyotish_kendra_en
+      voice_backend:
+        description: "Voice engine (use kokoro_en for zero Sarvam quota burn)"
+        required: false
+        type: choice
+        options: ["kokoro_en", "edge_fast"]
+        default: kokoro_en
+      privacy:
+        description: "YouTube upload privacy (default: unlisted)"
+        required: false
+        type: choice
+        options: ["unlisted", "private"]
+        default: unlisted
+      palette:
+        description: "Optional non-blue palette"
+        required: false
+        default: "temple_maroon"
+
+permissions:
+  contents: write
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      slug: ${{ steps.meta.outputs.slug }}
+      title: ${{ steps.meta.outputs.title }}
+      matrix: ${{ steps.meta.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Plan Chapters via Free LLM API
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_API_KEYS }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY || secrets.GROQ_API_KEYS }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.NVIDIA_NIM_API_KEYS }}
+          EN_TTS_RATE: "+15%"
+          HI_TTS_RATE: "+19%"
+        run: |
+          python3 factory/plan_movie_chapters.py \
+            --topic "${{ github.event.inputs.topic }}" \
+            --duration-min "${{ github.event.inputs.duration_min }}" \
+            --channel "${{ github.event.inputs.channel }}" \
+            --palette "${{ github.event.inputs.palette }}" \
+            --out-dir movie_build \
+            --repo-root .
+
+      - name: Export Matrix JSON
+        id: meta
+        run: |
+          python3 - << 'PY'
+          import json, os
+          m = json.load(open("movie_build/movie_manifest.json"))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"slug={m['slug']}\n")
+              f.write(f"title={m['title']}\n")
+              f.write(f"matrix={json.dumps([c['id'] for c in m['chapters']])}\n")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: movie-plan
+          path: movie_build/
+
+  render_chapters:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        chapter_id: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: movie-plan
+          path: movie_build/
+
+      - name: Install Chromium, FFmpeg, Fonts & Python Deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra
+          sudo apt-get install -y -qq chromium-browser || sudo apt-get install -y -qq chromium
+          pip install --quiet websockets edge-tts
+
+      - name: Render Chapter ${{ matrix.chapter_id }} (1920x1080, Fast Pacing)
+        env:
+          EN_TTS_RATE: "+15%"
+          HI_TTS_RATE: "+19%"
+          VOICE_BACKEND: ${{ github.event.inputs.voice_backend }}
+          YT_PRIVACY: ${{ github.event.inputs.privacy }}
+        run: |
+          python3 factory/render_longform_16x9.py \
+            --chapter "movie_build/chapters/${{ matrix.chapter_id }}.json" \
+            --out "out/${{ matrix.chapter_id }}.mp4" \
+            --rigs-dir factory/rigs \
+            --bgs-dir factory/backgrounds_16x9 \
+            --fps 24
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chapter-${{ matrix.chapter_id }}
+          path: out/${{ matrix.chapter_id }}.mp4
+          retention-days: 3
+
+  stitch_and_release:
+    needs: [plan, render_chapters]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chapter-ch_*
+          path: all_chapters/
+
+      - name: Install FFmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Zero-Reencode Stitch into Master Video
+        run: |
+          python3 factory/stitch_movie_chapters.py \
+            --chapters-dir all_chapters \
+            --out "master_${{ needs.plan.outputs.slug }}.mp4"
+
+      - name: Publish Master Video to GitHub Release (Privacy=${{ github.event.inputs.privacy }})
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="movie-${{ needs.plan.outputs.slug }}-${{ github.run_number }}"
+          gh release create "$TAG" "master_${{ needs.plan.outputs.slug }}.mp4" \
+            --title "${{ needs.plan.outputs.title }}" \
+            --notes "Auto-rendered 16:9 widescreen video via parallel matrix chunks (${{ github.event.inputs.duration_min }} min, voice=${{ github.event.inputs.voice_backend }}, privacy=${{ github.event.inputs.privacy }})."
