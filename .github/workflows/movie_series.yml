@@ -239,6 +239,28 @@ jobs:
             --stitch-only $UPLOAD_FLAG
           cat output/movie_series/release_manifest.json
 
+      - name: Publish 16:9 Stitched Movie to Facebook Page
+        env:
+          FB_PAGE_ID_JYOTISH_HI: ${{ secrets.FB_PAGE_ID_JYOTISH_HI }}
+          FB_PAGE_ACCESS_TOKEN_JYOTISH_HI: ${{ secrets.FB_PAGE_ACCESS_TOKEN_JYOTISH_HI }}
+          FB_PAGE_ID_JYOTISH_EN: ${{ secrets.FB_PAGE_ID_JYOTISH_EN }}
+          FB_PAGE_ACCESS_TOKEN_JYOTISH_EN: ${{ secrets.FB_PAGE_ACCESS_TOKEN_JYOTISH_EN }}
+        run: |
+          cd engine
+          CH="jyotish_kendra_hi"
+          if [ "${{ inputs.language }}" = "en" ]; then CH="jyotish_kendra_en"; fi
+          MOVIE_MP4=$(find output/movie_series -maxdepth 2 -type f -name "*.mp4" ! -name "chapter_*.mp4" | head -n 1)
+          if [ -n "$MOVIE_MP4" ] && [ -f "$MOVIE_MP4" ]; then
+            python3 factory/facebook_reels_publisher.py \
+              --mode video \
+              --channel "$CH" \
+              --video "$MOVIE_MP4" \
+              --title "${{ inputs.series_title }}" \
+              --description "${{ inputs.series_title }} — Full 16:9 Animated Devotional Feature" || echo "FB Page long-form upload non-fatal warning"
+          else
+            echo "No stitched movie MP4 found for Facebook upload — skipping."
+          fi
+
       - name: Upload Movie Poster Thumbnail & Release Manifest
         uses: actions/upload-artifact@v4
         with:

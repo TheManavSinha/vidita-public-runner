@@ -165,3 +165,21 @@ jobs:
           gh release create "$TAG" "master_${{ needs.plan.outputs.slug }}.mp4" \
             --title "${{ needs.plan.outputs.title }}" \
             --notes "Auto-rendered 16:9 widescreen video via parallel matrix chunks (${{ github.event.inputs.duration_min }} min, voice=${{ github.event.inputs.voice_backend }}, privacy=${{ github.event.inputs.privacy }})."
+
+      - name: Publish 16:9 Master Video to Facebook Page
+        env:
+          FB_PAGE_ID_JYOTISH_EN: ${{ secrets.FB_PAGE_ID_JYOTISH_EN }}
+          FB_PAGE_ACCESS_TOKEN_JYOTISH_EN: ${{ secrets.FB_PAGE_ACCESS_TOKEN_JYOTISH_EN }}
+          FB_PAGE_ID_JYOTISH_HI: ${{ secrets.FB_PAGE_ID_JYOTISH_HI }}
+          FB_PAGE_ACCESS_TOKEN_JYOTISH_HI: ${{ secrets.FB_PAGE_ACCESS_TOKEN_JYOTISH_HI }}
+          FB_PAGE_ID_AI_TOOLS: ${{ secrets.FB_PAGE_ID_AI_TOOLS }}
+          FB_PAGE_ACCESS_TOKEN_AI_TOOLS: ${{ secrets.FB_PAGE_ACCESS_TOKEN_AI_TOOLS }}
+          FB_PAGE_ID_SUVABHA: ${{ secrets.FB_PAGE_ID_SUVABHA }}
+          FB_PAGE_ACCESS_TOKEN_SUVABHA: ${{ secrets.FB_PAGE_ACCESS_TOKEN_SUVABHA }}
+        run: |
+          python3 factory/facebook_reels_publisher.py \
+            --mode video \
+            --channel "${{ github.event.inputs.channel }}" \
+            --video "master_${{ needs.plan.outputs.slug }}.mp4" \
+            --title "${{ needs.plan.outputs.title }}" \
+            --description "${{ needs.plan.outputs.title }} — Full 16:9 Widescreen Feature" || echo "FB Page long-form upload non-fatal warning"
