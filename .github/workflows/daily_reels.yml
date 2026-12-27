@@ -2,8 +2,10 @@ name: Public Runner — Multi-Channel Reels Autopilot
 
 on:
   schedule:
-    # 7:17 PM IST daily = 13:47 UTC (off-minute avoids :00 UTC cron delays/drops)
+    # 7:17 PM IST daily = 13:47 UTC (9:16 Shorts for all channels)
     - cron: "47 13 * * *"
+    # 10:17 AM IST every Sunday = 04:47 UTC Sunday (16:9 Long-Form for all channels)
+    - cron: "47 4 * * 0"
   workflow_dispatch:
     inputs:
       channels:
@@ -182,7 +184,11 @@ jobs:
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
         run: |
           CH="${{ matrix.channel }}"
-          FMT="${{ github.event.inputs.format || 'short' }}"
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "47 4 * * 0" ]; then
+            FMT="long"
+          else
+            FMT="${{ github.event.inputs.format || 'short' }}"
+          fi
           PRIV="${{ github.event.inputs.privacy || 'public' }}"
           DRY="${{ github.event.inputs.dry_run || 'false' }}"
           EXTRA=""

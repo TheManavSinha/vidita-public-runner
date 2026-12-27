@@ -2,8 +2,8 @@ name: Drip-Feed Queued Shorts (All 4 Channels)
 
 on:
   schedule:
-    # Daily drip-feed at 13:00 UTC (6:30 PM IST) — uploads at most 1 queued Short per channel/day
-    - cron: "0 13 * * *"
+    # Daily drip-feed at 13:23 UTC (6:53 PM IST) — off-minute cron avoids :00 UTC GitHub delays/drops
+    - cron: "23 13 * * *"
   workflow_dispatch:
     inputs:
       channels:
