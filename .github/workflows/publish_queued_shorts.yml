@@ -60,6 +60,14 @@ jobs:
           YT_REFRESH_TOKEN_JYOTISH_HI: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_HI }}
           YT_REFRESH_TOKEN_JYOTISH_EN: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_EN }}
           YT_REFRESH_TOKEN_SUVABHA: ${{ secrets.YT_REFRESH_TOKEN_SUVABHA }}
+          FB_PAGE_ID_SUVABHA: ${{ secrets.FB_PAGE_ID_SUVABHA }}
+          FB_PAGE_ACCESS_TOKEN_SUVABHA: ${{ secrets.FB_PAGE_ACCESS_TOKEN_SUVABHA }}
+          FB_PAGE_ID_JYOTISH_HI: ${{ secrets.FB_PAGE_ID_JYOTISH_HI }}
+          FB_PAGE_ACCESS_TOKEN_JYOTISH_HI: ${{ secrets.FB_PAGE_ACCESS_TOKEN_JYOTISH_HI }}
+          FB_PAGE_ID_JYOTISH_EN: ${{ secrets.FB_PAGE_ID_JYOTISH_EN }}
+          FB_PAGE_ACCESS_TOKEN_JYOTISH_EN: ${{ secrets.FB_PAGE_ACCESS_TOKEN_JYOTISH_EN }}
+          FB_PAGE_ID_AI_TOOLS: ${{ secrets.FB_PAGE_ID_AI_TOOLS }}
+          FB_PAGE_ACCESS_TOKEN_AI_TOOLS: ${{ secrets.FB_PAGE_ACCESS_TOKEN_AI_TOOLS }}
         run: |
           # Cron runs publish `public` (1/day/channel); manual runs default to `unlisted` unless overridden
           if [ "${{ github.event_name }}" = "schedule" ]; then

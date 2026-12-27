@@ -133,6 +133,10 @@ jobs:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YT_REFRESH_TOKEN_DOSSIER: ${{ secrets.YT_REFRESH_TOKEN_DOSSIER }}
+          FB_PAGE_ID_DOSSIER: ${{ secrets.FB_PAGE_ID_DOSSIER }}
+          FB_PAGE_ACCESS_TOKEN_DOSSIER: ${{ secrets.FB_PAGE_ACCESS_TOKEN_DOSSIER }}
+          IG_USER_ID_DOSSIER: ${{ secrets.IG_USER_ID_DOSSIER }}
+          IG_ACCESS_TOKEN_DOSSIER: ${{ secrets.IG_ACCESS_TOKEN_DOSSIER }}
           YT_CHANNEL_ID_DOSSIER: "UCnExhNot8Tsid_I_G-GOKFA"
           YT_USER_ID_DOSSIER: "nExhNot8Tsid_I_G-GOKFA"
           XKIRO_API_KEYS: ${{ secrets.XKIRO_API_KEYS }}

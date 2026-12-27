@@ -187,6 +187,14 @@ jobs:
           IG_ACCESS_TOKEN_JYOTISH_HI: ${{ secrets.IG_ACCESS_TOKEN_JYOTISH_HI || secrets.META_ASTRO_ACCESS_TOKEN }}
           IG_USER_ID_AI_TOOLS: ${{ secrets.IG_USER_ID_AI_TOOLS }}
           IG_ACCESS_TOKEN_AI_TOOLS: ${{ secrets.IG_ACCESS_TOKEN_AI_TOOLS }}
+          FB_PAGE_ID_SUVABHA: ${{ secrets.FB_PAGE_ID_SUVABHA }}
+          FB_PAGE_ACCESS_TOKEN_SUVABHA: ${{ secrets.FB_PAGE_ACCESS_TOKEN_SUVABHA }}
+          FB_PAGE_ID_JYOTISH_EN: ${{ secrets.FB_PAGE_ID_JYOTISH_EN }}
+          FB_PAGE_ACCESS_TOKEN_JYOTISH_EN: ${{ secrets.FB_PAGE_ACCESS_TOKEN_JYOTISH_EN }}
+          FB_PAGE_ID_JYOTISH_HI: ${{ secrets.FB_PAGE_ID_JYOTISH_HI }}
+          FB_PAGE_ACCESS_TOKEN_JYOTISH_HI: ${{ secrets.FB_PAGE_ACCESS_TOKEN_JYOTISH_HI }}
+          FB_PAGE_ID_AI_TOOLS: ${{ secrets.FB_PAGE_ID_AI_TOOLS }}
+          FB_PAGE_ACCESS_TOKEN_AI_TOOLS: ${{ secrets.FB_PAGE_ACCESS_TOKEN_AI_TOOLS }}
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
         run: |
           CH="${{ matrix.channel }}"
