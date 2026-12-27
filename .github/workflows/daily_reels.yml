@@ -181,6 +181,12 @@ jobs:
           YT_REFRESH_TOKEN_AI_TOOLS: ${{ secrets.YT_REFRESH_TOKEN_AI_TOOLS }}
           IG_USER_ID_SUVABHA: ${{ secrets.IG_USER_ID_SUVABHA || secrets.META_SUVABHA_IG_USER_ID }}
           IG_ACCESS_TOKEN_SUVABHA: ${{ secrets.IG_ACCESS_TOKEN_SUVABHA || secrets.META_SUVABHA_ACCESS_TOKEN }}
+          IG_USER_ID_JYOTISH_EN: ${{ secrets.IG_USER_ID_JYOTISH_EN || secrets.META_ASTRO_IG_USER_ID }}
+          IG_ACCESS_TOKEN_JYOTISH_EN: ${{ secrets.IG_ACCESS_TOKEN_JYOTISH_EN || secrets.META_ASTRO_ACCESS_TOKEN }}
+          IG_USER_ID_JYOTISH_HI: ${{ secrets.IG_USER_ID_JYOTISH_HI || secrets.META_ASTRO_IG_USER_ID }}
+          IG_ACCESS_TOKEN_JYOTISH_HI: ${{ secrets.IG_ACCESS_TOKEN_JYOTISH_HI || secrets.META_ASTRO_ACCESS_TOKEN }}
+          IG_USER_ID_AI_TOOLS: ${{ secrets.IG_USER_ID_AI_TOOLS }}
+          IG_ACCESS_TOKEN_AI_TOOLS: ${{ secrets.IG_ACCESS_TOKEN_AI_TOOLS }}
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
         run: |
           CH="${{ matrix.channel }}"
