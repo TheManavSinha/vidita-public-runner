@@ -68,6 +68,16 @@ jobs:
           FB_PAGE_ACCESS_TOKEN_JYOTISH_EN: ${{ secrets.FB_PAGE_ACCESS_TOKEN_JYOTISH_EN }}
           FB_PAGE_ID_AI_TOOLS: ${{ secrets.FB_PAGE_ID_AI_TOOLS }}
           FB_PAGE_ACCESS_TOKEN_AI_TOOLS: ${{ secrets.FB_PAGE_ACCESS_TOKEN_AI_TOOLS }}
+          IG_USER_ID_SUVABHA: ${{ secrets.IG_USER_ID_SUVABHA }}
+          IG_ACCESS_TOKEN_SUVABHA: ${{ secrets.IG_ACCESS_TOKEN_SUVABHA }}
+          IG_USER_ID_JYOTISH_HI: ${{ secrets.IG_USER_ID_JYOTISH_HI }}
+          IG_ACCESS_TOKEN_JYOTISH_HI: ${{ secrets.IG_ACCESS_TOKEN_JYOTISH_HI }}
+          IG_USER_ID_JYOTISH_EN: ${{ secrets.IG_USER_ID_JYOTISH_EN }}
+          IG_ACCESS_TOKEN_JYOTISH_EN: ${{ secrets.IG_ACCESS_TOKEN_JYOTISH_EN }}
+          IG_USER_ID_AI_TOOLS: ${{ secrets.IG_USER_ID_AI_TOOLS }}
+          IG_ACCESS_TOKEN_AI_TOOLS: ${{ secrets.IG_ACCESS_TOKEN_AI_TOOLS }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_UPLOAD_PRESET: ${{ secrets.CLOUDINARY_UPLOAD_PRESET }}
         run: |
           # Cron runs publish `public` (1/day/channel); manual runs default to `unlisted` unless overridden
           if [ "${{ github.event_name }}" = "schedule" ]; then
