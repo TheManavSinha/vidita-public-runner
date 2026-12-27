@@ -131,10 +131,17 @@ jobs:
       - name: Generate & Render Short (Off-Peak Free Compute)
         if: steps.pick.outputs.skip != 'true'
         env:
+          XKIRO_API_KEY: ${{ secrets.XKIRO_API_KEY || secrets.XKIRO_API_KEYS }}
+          XKIRO_API_KEYS: ${{ secrets.XKIRO_API_KEYS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_API_KEYS }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY || secrets.GROQ_API_KEYS }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.NVIDIA_NIM_API_KEYS }}
+          NVIDIA_NIM_API_KEYS: ${{ secrets.NVIDIA_NIM_API_KEYS }}
+          OPENROUTER_API_KEYS: ${{ secrets.OPENROUTER_API_KEYS }}
           COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
+          COHERE_API_KEYS: ${{ secrets.COHERE_API_KEYS }}
         run: |
           python3 factory/generate_dual_storyboard.py \
             --mode "${{ steps.pick.outputs.mode }}" \

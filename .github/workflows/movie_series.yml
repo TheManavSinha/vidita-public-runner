@@ -74,6 +74,8 @@ jobs:
       - name: Plan multi-chapter arc & compute matrix
         id: plan_step
         env:
+          XKIRO_API_KEY: ${{ secrets.XKIRO_API_KEY || secrets.XKIRO_API_KEYS }}
+          XKIRO_API_KEYS: ${{ secrets.XKIRO_API_KEYS }}
           NVIDIA_NIM_API_KEYS: ${{ secrets.NVIDIA_NIM_API_KEYS }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -145,6 +147,8 @@ jobs:
 
       - name: Render Chapter ${{ matrix.chapter }} (1280x720 HD)
         env:
+          XKIRO_API_KEY: ${{ secrets.XKIRO_API_KEY || secrets.XKIRO_API_KEYS }}
+          XKIRO_API_KEYS: ${{ secrets.XKIRO_API_KEYS }}
           NVIDIA_NIM_API_KEYS: ${{ secrets.NVIDIA_NIM_API_KEYS }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
