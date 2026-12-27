@@ -137,6 +137,8 @@ jobs:
           FB_PAGE_ACCESS_TOKEN_DOSSIER: ${{ secrets.FB_PAGE_ACCESS_TOKEN_DOSSIER }}
           IG_USER_ID_DOSSIER: ${{ secrets.IG_USER_ID_DOSSIER }}
           IG_ACCESS_TOKEN_DOSSIER: ${{ secrets.IG_ACCESS_TOKEN_DOSSIER }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_UPLOAD_PRESET: ${{ secrets.CLOUDINARY_UPLOAD_PRESET }}
           YT_CHANNEL_ID_DOSSIER: "UCnExhNot8Tsid_I_G-GOKFA"
           YT_USER_ID_DOSSIER: "nExhNot8Tsid_I_G-GOKFA"
           XKIRO_API_KEYS: ${{ secrets.XKIRO_API_KEYS }}
@@ -169,15 +171,7 @@ jobs:
 
           YT_SUMMARY=""
           if [ -f "generated_dossier/youtube_publish.json" ]; then
-            YT_SUMMARY=$(python3 -c '
-import json
-d = json.load(open("generated_dossier/youtube_publish.json"))
-u = d.get("uploads", {})
-lines = []
-if "long" in u: lines.append("Long: " + u["long"]["url"])
-if "short" in u: lines.append("Short: " + u["short"]["url"])
-print("\n".join(lines))
-' 2>/dev/null || true)
+            YT_SUMMARY=$(python3 -c 'import json; u = json.load(open("generated_dossier/youtube_publish.json")).get("uploads", {}); lines = [f"{k.title()}: {v.get("url") or v.get("status")}" for k, v in u.items() if isinstance(v, dict)]; print("\n".join(lines))' 2>/dev/null || true)
           fi
 
           SENT=0
