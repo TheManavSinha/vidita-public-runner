@@ -1,0 +1,114 @@
+name: Publish Saved Release Video (YT + FB + IG)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "GitHub Release tag (e.g. movie-vedic_time_dashavatara_hidden_science-9)"
+        required: true
+      channel:
+        description: "Target channel"
+        type: choice
+        required: true
+        options: ["jyotish_kendra_en", "jyotish_kendra_hi", "ai_tools_daily", "suvabha", "suvabha_hi", "dossier"]
+      privacy:
+        description: "YouTube privacy status"
+        type: choice
+        required: true
+        default: "unlisted"
+        options: ["unlisted", "private", "public"]
+      publish_facebook:
+        description: "Also publish 16:9 video to Facebook Page (always public on FB)"
+        type: boolean
+        default: false
+      publish_instagram:
+        description: "Also publish to Instagram Reels (if <=15 min; always public on IG)"
+        type: boolean
+        default: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: TheManavSinha/vidita-reels-autopilot
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
+
+      - name: Download Master MP4 from GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p release_dl
+          gh release download "${{ inputs.release_tag }}" --repo "${{ github.repository }}" --pattern "*.mp4" -D release_dl
+          TITLE=$(gh release view "${{ inputs.release_tag }}" --repo "${{ github.repository }}" --json name -q '.name')
+          MP4=$(ls release_dl/*.mp4 | head -n 1)
+          echo "REL_TITLE=$TITLE" >> "$GITHUB_ENV"
+          echo "REL_MP4=$MP4" >> "$GITHUB_ENV"
+          ls -lh "$MP4"
+
+      - name: Upload to YouTube (${{ inputs.privacy }})
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN_JYOTISH_EN: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_EN }}
+          YT_REFRESH_TOKEN_JYOTISH_HI: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_HI }}
+          YT_REFRESH_TOKEN_AI_TOOLS: ${{ secrets.YT_REFRESH_TOKEN_AI_TOOLS }}
+          YT_REFRESH_TOKEN_SUVABHA: ${{ secrets.YT_REFRESH_TOKEN_SUVABHA }}
+          YT_REFRESH_TOKEN_DOSSIER: ${{ secrets.YT_REFRESH_TOKEN_DOSSIER }}
+        run: |
+          python3 factory/upload_longform_youtube.py \
+            --channel "${{ inputs.channel }}" \
+            --video "$REL_MP4" \
+            --title "$REL_TITLE" \
+            --privacy "${{ inputs.privacy }}"
+
+      - name: Upload to Facebook Page (optional)
+        if: inputs.publish_facebook == true
+        env:
+          FB_PAGE_ID_JYOTISH_EN: ${{ secrets.FB_PAGE_ID_JYOTISH_EN }}
+          FB_PAGE_ACCESS_TOKEN_JYOTISH_EN: ${{ secrets.FB_PAGE_ACCESS_TOKEN_JYOTISH_EN }}
+          FB_PAGE_ID_JYOTISH_HI: ${{ secrets.FB_PAGE_ID_JYOTISH_HI }}
+          FB_PAGE_ACCESS_TOKEN_JYOTISH_HI: ${{ secrets.FB_PAGE_ACCESS_TOKEN_JYOTISH_HI }}
+          FB_PAGE_ID_AI_TOOLS: ${{ secrets.FB_PAGE_ID_AI_TOOLS }}
+          FB_PAGE_ACCESS_TOKEN_AI_TOOLS: ${{ secrets.FB_PAGE_ACCESS_TOKEN_AI_TOOLS }}
+          FB_PAGE_ID_SUVABHA: ${{ secrets.FB_PAGE_ID_SUVABHA }}
+          FB_PAGE_ACCESS_TOKEN_SUVABHA: ${{ secrets.FB_PAGE_ACCESS_TOKEN_SUVABHA }}
+          FB_PAGE_ID_DOSSIER: ${{ secrets.FB_PAGE_ID_DOSSIER }}
+          FB_PAGE_ACCESS_TOKEN_DOSSIER: ${{ secrets.FB_PAGE_ACCESS_TOKEN_DOSSIER }}
+        run: |
+          python3 factory/facebook_reels_publisher.py \
+            --mode video \
+            --channel "${{ inputs.channel }}" \
+            --video "$REL_MP4" \
+            --title "$REL_TITLE" \
+            --description "$REL_TITLE — Full 16:9 Widescreen Feature" || echo "FB upload warning"
+
+      - name: Upload to Instagram (optional, <=15 min)
+        if: inputs.publish_instagram == true
+        env:
+          CH: ${{ inputs.channel }}
+          IG_USER_ID_JYOTISH_EN: ${{ secrets.IG_USER_ID_JYOTISH_EN }}
+          IG_ACCESS_TOKEN_JYOTISH_EN: ${{ secrets.IG_ACCESS_TOKEN_JYOTISH_EN }}
+          IG_USER_ID_JYOTISH_HI: ${{ secrets.IG_USER_ID_JYOTISH_HI }}
+          IG_ACCESS_TOKEN_JYOTISH_HI: ${{ secrets.IG_ACCESS_TOKEN_JYOTISH_HI }}
+          IG_USER_ID_AI_TOOLS: ${{ secrets.IG_USER_ID_AI_TOOLS }}
+          IG_ACCESS_TOKEN_AI_TOOLS: ${{ secrets.IG_ACCESS_TOKEN_AI_TOOLS }}
+          IG_USER_ID_SUVABHA: ${{ secrets.IG_USER_ID_SUVABHA }}
+          IG_ACCESS_TOKEN_SUVABHA: ${{ secrets.IG_ACCESS_TOKEN_SUVABHA }}
+          IG_USER_ID_DOSSIER: ${{ secrets.IG_USER_ID_DOSSIER }}
+          IG_ACCESS_TOKEN_DOSSIER: ${{ secrets.IG_ACCESS_TOKEN_DOSSIER }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_UPLOAD_PRESET: ${{ secrets.CLOUDINARY_UPLOAD_PRESET }}
+        run: |
+          python3 - << 'PY'
+          import os
+          from pathlib import Path
+          from factory.instagram_reels_publisher import upload_instagram_page_reel
+          res = upload_instagram_page_reel(
+              mp4_path=Path(os.environ["REL_MP4"]),
+              caption=os.environ["REL_TITLE"],
+              channel_id=os.environ["CH"],
+          )
+          print("[IG]", res)
+          PY

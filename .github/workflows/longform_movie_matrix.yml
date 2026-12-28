@@ -199,3 +199,19 @@ jobs:
             --video "master_${{ needs.plan.outputs.slug }}.mp4" \
             --title "${{ needs.plan.outputs.title }}" \
             --description "${{ needs.plan.outputs.title }} — Full 16:9 Widescreen Feature" || echo "FB Page long-form upload non-fatal warning"
+
+      - name: Publish 16:9 Master Video to YouTube (${{ github.event.inputs.privacy }})
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN_JYOTISH_EN: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_EN }}
+          YT_REFRESH_TOKEN_JYOTISH_HI: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_HI }}
+          YT_REFRESH_TOKEN_AI_TOOLS: ${{ secrets.YT_REFRESH_TOKEN_AI_TOOLS }}
+          YT_REFRESH_TOKEN_SUVABHA: ${{ secrets.YT_REFRESH_TOKEN_SUVABHA }}
+          YT_REFRESH_TOKEN_DOSSIER: ${{ secrets.YT_REFRESH_TOKEN_DOSSIER }}
+        run: |
+          python3 factory/upload_longform_youtube.py \
+            --channel "${{ github.event.inputs.channel }}" \
+            --video "master_${{ needs.plan.outputs.slug }}.mp4" \
+            --title "${{ needs.plan.outputs.title }}" \
+            --privacy "${{ github.event.inputs.privacy }}"
