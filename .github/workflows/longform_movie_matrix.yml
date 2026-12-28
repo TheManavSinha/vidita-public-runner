@@ -24,7 +24,7 @@ on:
         description: "Channel / Language"
         required: true
         type: choice
-        options: ["jyotish_kendra_en", "ai_tools_daily", "jyotish_kendra_hi"]
+        options: ["jyotish_kendra_en", "ai_tools_daily", "jyotish_kendra_hi", "suvabha", "suvabha_hi"]
         default: jyotish_kendra_en
       voice_backend:
         description: "Voice engine (use kokoro_en for zero Sarvam quota burn)"
@@ -36,7 +36,7 @@ on:
         description: "YouTube upload privacy (default: unlisted)"
         required: false
         type: choice
-        options: ["unlisted", "private"]
+        options: ["unlisted", "private", "public"]
         default: unlisted
       palette:
         description: "Optional non-blue palette"
@@ -55,6 +55,9 @@ jobs:
       matrix: ${{ steps.meta.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          repository: TheManavSinha/vidita-reels-autopilot
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
       - name: Plan Chapters via Free LLM API
         env:
           XKIRO_API_KEY: ${{ secrets.XKIRO_API_KEY || secrets.XKIRO_API_KEYS }}
@@ -105,6 +108,9 @@ jobs:
         chapter_id: ${{ fromJson(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          repository: TheManavSinha/vidita-reels-autopilot
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
       - uses: actions/download-artifact@v4
         with:
           name: movie-plan
@@ -143,6 +149,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          repository: TheManavSinha/vidita-reels-autopilot
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
       - uses: actions/download-artifact@v4
         with:
           pattern: chapter-ch_*
@@ -162,11 +171,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="movie-${{ needs.plan.outputs.slug }}-${{ github.run_number }}"
-          gh release create "$TAG" "master_${{ needs.plan.outputs.slug }}.mp4" \
+          gh release create "$TAG" "master_${{ needs.plan.outputs.slug }}.mp4" --repo "${{ github.repository }}" \
             --title "${{ needs.plan.outputs.title }}" \
             --notes "Auto-rendered 16:9 widescreen video via parallel matrix chunks (${{ github.event.inputs.duration_min }} min, voice=${{ github.event.inputs.voice_backend }}, privacy=${{ github.event.inputs.privacy }})."
 
       - name: Publish 16:9 Master Video to Facebook Page
+        if: github.event.inputs.privacy == 'public'
         env:
           FB_PAGE_ID_JYOTISH_EN: ${{ secrets.FB_PAGE_ID_JYOTISH_EN }}
           FB_PAGE_ACCESS_TOKEN_JYOTISH_EN: ${{ secrets.FB_PAGE_ACCESS_TOKEN_JYOTISH_EN }}
