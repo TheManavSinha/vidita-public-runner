@@ -129,6 +129,12 @@ jobs:
           HI_TTS_RATE: "+19%"
           VOICE_BACKEND: ${{ github.event.inputs.voice_backend }}
           YT_PRIVACY: ${{ github.event.inputs.privacy }}
+          CHANNEL_ID: ${{ github.event.inputs.channel }}
+          HI_VOICE_PRIORITY: "sarvam,xkiro,edge"
+          EN_VOICE_PRIORITY: "kokoro,xkiro,edge"
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          XKIRO_API_KEY: ${{ secrets.XKIRO_API_KEY }}
+          XKIRO_API_KEYS: ${{ secrets.XKIRO_API_KEYS }}
         run: |
           python3 factory/render_longform_16x9.py \
             --chapter "movie_build/chapters/${{ matrix.chapter_id }}.json" \
