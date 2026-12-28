@@ -37,11 +37,11 @@ jobs:
 
       - name: Download Master MP4 from GitHub Release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.PRIVATE_REPO_PAT }}
         run: |
           mkdir -p release_dl
-          gh release download "${{ inputs.release_tag }}" --repo "${{ github.repository }}" --pattern "*.mp4" -D release_dl
-          TITLE=$(gh release view "${{ inputs.release_tag }}" --repo "${{ github.repository }}" --json name -q '.name')
+          gh release download "${{ inputs.release_tag }}" --repo "TheManavSinha/vidita-reels-autopilot" --pattern "*.mp4" -D release_dl
+          TITLE=$(gh release view "${{ inputs.release_tag }}" --repo "TheManavSinha/vidita-reels-autopilot" --json name -q '.name')
           MP4=$(ls release_dl/*.mp4 | head -n 1)
           echo "REL_TITLE=$TITLE" >> "$GITHUB_ENV"
           echo "REL_MP4=$MP4" >> "$GITHUB_ENV"
