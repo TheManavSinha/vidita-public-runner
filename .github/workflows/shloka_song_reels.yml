@@ -77,7 +77,7 @@ jobs:
 
       - name: Setup Python & System Deps
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-devanagari
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core
           pip install -q pillow edge-tts faster-whisper requests
 
       - name: Render EN + HI Shloka Reels (Shared Storyboard)
