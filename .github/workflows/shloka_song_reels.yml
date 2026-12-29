@@ -22,6 +22,11 @@ on:
           - high_energy_stotra
           - vedic_upanishad
           - bhagavad_gita
+      plan_json:
+        description: "Optional pre-verified plan JSON path in private repo (0 LLM tokens)"
+        required: false
+        default: ""
+        type: string
       topic:
         description: "Shloka / Stotra topic (e.g. Bhaja Govindam: Yavad Vittoparjana Saktah)"
         required: true
@@ -43,7 +48,7 @@ on:
       chhand_speed:
         description: "Fast chhand chanting speed (1.15-1.35)"
         required: false
-        default: "1.24"
+        default: "0"
         type: string
       privacy:
         description: "YouTube privacy status"
@@ -94,6 +99,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           mkdir -p out_shloka
+          PLAN_ARG=""
+          if [ -n "${{ inputs.plan_json }}" ] && [ -f "${{ inputs.plan_json }}" ]; then
+            PLAN_ARG="--plan-json ${{ inputs.plan_json }}"
+          fi
           python3 factory/shloka_song_reel.py \
             --topic "${{ inputs.topic }}" \
             --content-type "${{ inputs.content_type }}" \
@@ -102,19 +111,10 @@ jobs:
             --bg-mode "${{ inputs.bg_mode }}" \
             --bg-prompt "${{ inputs.bg_prompt }}" \
             --chhand-speed "${{ inputs.chhand_speed }}" \
+            $PLAN_ARG \
             --save-plan out_shloka/plan.json \
-            --out out_shloka/shloka_en.mp4
-
-          python3 factory/shloka_song_reel.py \
-            --topic "${{ inputs.topic }}" \
-            --content-type "${{ inputs.content_type }}" \
-            --series "${{ inputs.series }}" \
-            --lang hi \
-            --bg-mode "${{ inputs.bg_mode }}" \
-            --bg-prompt "${{ inputs.bg_prompt }}" \
-            --chhand-speed "${{ inputs.chhand_speed }}" \
-            --plan-json out_shloka/plan.json \
-            --out out_shloka/shloka_hi.mp4
+            --out out_shloka/shloka_en.mp4 \
+            --out-hi out_shloka/shloka_hi.mp4
 
           python3 - << 'PY'
           import json, os
