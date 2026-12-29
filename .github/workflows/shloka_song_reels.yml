@@ -1,0 +1,176 @@
+name: Shloka Song / Hymn / Verse Reels (EN + HI)
+
+on:
+  workflow_dispatch:
+    inputs:
+      content_type:
+        description: "Format type: song (stotra), hymn (Vedic/Upanishad), or verse (Gita/Neeti)"
+        required: true
+        default: "song"
+        type: choice
+        options:
+          - song
+          - hymn
+          - verse
+      series:
+        description: "Series priority category"
+        required: true
+        default: "life_lesson_stotra"
+        type: choice
+        options:
+          - life_lesson_stotra
+          - high_energy_stotra
+          - vedic_upanishad
+          - bhagavad_gita
+      topic:
+        description: "Shloka / Stotra topic (e.g. Bhaja Govindam: Yavad Vittoparjana Saktah)"
+        required: true
+        default: "Bhaja Govindam: Yavad Vittoparjana Saktah"
+        type: string
+      bg_mode:
+        description: "Background style: scene (illustrated) or plain (solid gradient)"
+        required: false
+        default: "scene"
+        type: choice
+        options:
+          - scene
+          - plain
+      bg_prompt:
+        description: "Optional custom illustrated background prompt"
+        required: false
+        default: ""
+        type: string
+      chhand_speed:
+        description: "Fast chhand chanting speed (1.15-1.35)"
+        required: false
+        default: "1.24"
+        type: string
+      privacy:
+        description: "YouTube privacy status"
+        required: false
+        default: "public"
+        type: choice
+        options:
+          - public
+          - unlisted
+          - private
+      publish_facebook:
+        description: "Publish to Facebook Reels"
+        required: false
+        default: true
+        type: boolean
+      publish_instagram:
+        description: "Publish to Instagram Reels"
+        required: false
+        default: true
+        type: boolean
+
+jobs:
+  render_and_publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Private Engine
+        uses: actions/checkout@v4
+        with:
+          repository: TheManavSinha/vidita-reels-autopilot
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
+
+      - name: Setup Python & System Deps
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-devanagari
+          pip install -q pillow edge-tts faster-whisper requests
+
+      - name: Render EN + HI Shloka Reels (Shared Storyboard)
+        env:
+          OPENROUTER_API_KEYS: ${{ secrets.OPENROUTER_API_KEYS }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          NVIDIA_NIM_API_KEYS: ${{ secrets.NVIDIA_NIM_API_KEYS }}
+          COHERE_API_KEYS: ${{ secrets.COHERE_API_KEYS }}
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          XKIRO_API_KEY: ${{ secrets.XKIRO_API_KEY }}
+          XKIRO_API_KEYS: ${{ secrets.XKIRO_API_KEYS }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          mkdir -p out_shloka
+          python3 factory/shloka_song_reel.py \
+            --topic "${{ inputs.topic }}" \
+            --content-type "${{ inputs.content_type }}" \
+            --series "${{ inputs.series }}" \
+            --lang en \
+            --bg-mode "${{ inputs.bg_mode }}" \
+            --bg-prompt "${{ inputs.bg_prompt }}" \
+            --chhand-speed "${{ inputs.chhand_speed }}" \
+            --save-plan out_shloka/plan.json \
+            --out out_shloka/shloka_en.mp4
+
+          python3 factory/shloka_song_reel.py \
+            --topic "${{ inputs.topic }}" \
+            --content-type "${{ inputs.content_type }}" \
+            --series "${{ inputs.series }}" \
+            --lang hi \
+            --bg-mode "${{ inputs.bg_mode }}" \
+            --bg-prompt "${{ inputs.bg_prompt }}" \
+            --chhand-speed "${{ inputs.chhand_speed }}" \
+            --plan-json out_shloka/plan.json \
+            --out out_shloka/shloka_hi.mp4
+
+          python3 - << 'PY'
+          import json, os
+          sb = json.loads(open("out_shloka/plan.json", encoding="utf-8").read())
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
+              f.write(f"TITLE_EN={sb.get('hook_en', sb.get('stotra_name', 'Sanskrit Shloka'))} | {sb.get('stotra_name', '')}\n")
+              f.write(f"TITLE_HI={sb.get('hook_hi', sb.get('stotra_name', 'संस्कृत श्लोक'))} | {sb.get('stotra_name', '')}\n")
+          PY
+
+      - name: Publish EN + HI to YouTube Shorts
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN_JYOTISH_EN: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_EN }}
+          YT_REFRESH_TOKEN_JYOTISH_HI: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_HI }}
+        run: |
+          python3 factory/upload_longform_youtube.py \
+            --channel jyotish_kendra_en --video out_shloka/shloka_en.mp4 \
+            --title "$TITLE_EN #shorts" --privacy "${{ inputs.privacy }}" || echo "YT EN warning"
+          python3 factory/upload_longform_youtube.py \
+            --channel jyotish_kendra_hi --video out_shloka/shloka_hi.mp4 \
+            --title "$TITLE_HI #shorts" --privacy "${{ inputs.privacy }}" || echo "YT HI warning"
+
+      - name: Publish EN + HI to Facebook Reels
+        if: inputs.publish_facebook == true && inputs.privacy == 'public'
+        env:
+          FB_PAGE_ID_JYOTISH_EN: ${{ secrets.FB_PAGE_ID_JYOTISH_EN }}
+          FB_PAGE_ACCESS_TOKEN_JYOTISH_EN: ${{ secrets.FB_PAGE_ACCESS_TOKEN_JYOTISH_EN }}
+          FB_PAGE_ID_JYOTISH_HI: ${{ secrets.FB_PAGE_ID_JYOTISH_HI }}
+          FB_PAGE_ACCESS_TOKEN_JYOTISH_HI: ${{ secrets.FB_PAGE_ACCESS_TOKEN_JYOTISH_HI }}
+        run: |
+          python3 factory/facebook_reels_publisher.py --mode reel --channel jyotish_kendra_en \
+            --video out_shloka/shloka_en.mp4 --title "$TITLE_EN" --description "$TITLE_EN" || echo "FB EN warning"
+          python3 factory/facebook_reels_publisher.py --mode reel --channel jyotish_kendra_hi \
+            --video out_shloka/shloka_hi.mp4 --title "$TITLE_HI" --description "$TITLE_HI" || echo "FB HI warning"
+
+      - name: Publish EN + HI to Instagram Reels
+        if: inputs.publish_instagram == true && inputs.privacy == 'public'
+        env:
+          IG_USER_ID_JYOTISH_EN: ${{ secrets.IG_USER_ID_JYOTISH_EN }}
+          IG_ACCESS_TOKEN_JYOTISH_EN: ${{ secrets.IG_ACCESS_TOKEN_JYOTISH_EN }}
+          IG_USER_ID_JYOTISH_HI: ${{ secrets.IG_USER_ID_JYOTISH_HI }}
+          IG_ACCESS_TOKEN_JYOTISH_HI: ${{ secrets.IG_ACCESS_TOKEN_JYOTISH_HI }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_UPLOAD_PRESET: ${{ secrets.CLOUDINARY_UPLOAD_PRESET }}
+        run: |
+          python3 - << 'PY'
+          import os
+          from pathlib import Path
+          from factory.instagram_reels_publisher import upload_instagram_page_reel
+          for ch, mp4, cap in [
+              ("jyotish_kendra_en", "out_shloka/shloka_en.mp4", os.environ["TITLE_EN"]),
+              ("jyotish_kendra_hi", "out_shloka/shloka_hi.mp4", os.environ["TITLE_HI"]),
+          ]:
+              try:
+                  print("[IG]", ch, upload_instagram_page_reel(Path(mp4), cap, ch))
+              except Exception as exc:
+                  print("[IG] WARN", ch, exc)
+          PY
