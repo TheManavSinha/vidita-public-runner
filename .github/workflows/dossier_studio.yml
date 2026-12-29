@@ -2,8 +2,8 @@ name: UnsealedFiles Daily Dossier Studio (Long 16:9 + Short 9:16)
 
 on:
   schedule:
-    # Runs daily at 11:30 UTC (5:00 PM IST) — paired Long Documentary + Hook Short on the same topic
-    - cron: "17 10 * * *"
+    # 7:11 PM IST daily = 13:41 UTC (UnsealedFiles Dossier)
+    - cron: "41 13 * * *"
   workflow_dispatch:
     inputs:
       topic:
@@ -190,7 +190,7 @@ jobs:
             if ls generated_dossier/output_*.mp4 >/dev/null 2>&1; then
               if gh release view "$REL_TAG" --repo "$PRIV_REPO" >/dev/null 2>&1 || \
                  gh release create "$REL_TAG" --repo "$PRIV_REPO" --title "Dossier Master (${DOC_TOPIC})" --notes "Uncompressed CRF-18 masters from ${RUN_URL}"; then
-                gh release upload "$REL_TAG" generated_dossier/output_*.mp4 --repo "$PRIV_REPO" --clobber && UPLOADED_REL=1 || true
+                gh release upload "$REL_TAG" generated_dossier/output_*.mp4 generated_dossier/thumbnail_long.jpg --repo "$PRIV_REPO" --clobber 2>/dev/null || gh release upload "$REL_TAG" generated_dossier/output_*.mp4 --repo "$PRIV_REPO" --clobber && UPLOADED_REL=1 || true
               fi
             fi
           fi
