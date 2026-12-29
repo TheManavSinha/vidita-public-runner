@@ -38,6 +38,19 @@ on:
         type: choice
         options: ["unlisted", "private", "public"]
         default: unlisted
+      bg_mode:
+        description: "Background style: plain (solid gradient) or scene (illustrated backgrounds)"
+        required: false
+        default: "plain"
+        type: choice
+        options:
+          - plain
+          - scene
+      bg_prompt:
+        description: "Optional custom illustrated background prompt (overrides factory/bgs)"
+        required: false
+        default: ""
+        type: string
       palette:
         description: "Optional non-blue palette"
         required: false
@@ -76,6 +89,8 @@ jobs:
           python3 factory/plan_movie_chapters.py \
             --topic "${{ github.event.inputs.topic }}" \
             --duration-min "${{ github.event.inputs.duration_min }}" \
+            --bg-mode "${{ github.event.inputs.bg_mode || 'plain' }}" \
+            --bg-prompt "${{ github.event.inputs.bg_prompt || '' }}" \
             --channel "${{ github.event.inputs.channel }}" \
             --palette "${{ github.event.inputs.palette }}" \
             --out-dir movie_build \
@@ -139,6 +154,7 @@ jobs:
           python3 factory/render_longform_16x9.py \
             --chapter "movie_build/chapters/${{ matrix.chapter_id }}.json" \
             --out "out/${{ matrix.chapter_id }}.mp4" \
+            --bg-prompt "${{ github.event.inputs.bg_prompt || '' }}" \
             --rigs-dir factory/rigs \
             --bgs-dir factory/backgrounds_16x9 \
             --fps 24
