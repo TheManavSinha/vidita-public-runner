@@ -174,6 +174,20 @@ jobs:
             YT_SUMMARY=$(python3 -c 'import json; u = json.load(open("generated_dossier/youtube_publish.json")).get("uploads", {}); lines = [f"{k.title()}: {v.get("url") or v.get("status")}" for k, v in u.items() if isinstance(v, dict)]; print("\n".join(lines))' 2>/dev/null || true)
           fi
 
+          PRIV_REPO="TheManavSinha/vidita-reels-autopilot"
+          REL_TAG="dossier-${{ github.run_id }}"
+          REL_URL="https://github.com/${PRIV_REPO}/releases/tag/${REL_TAG}"
+          UPLOADED_REL=0
+
+          if [ -n "${GH_TOKEN:-}" ]; then
+            if ls generated_dossier/output_*.mp4 >/dev/null 2>&1; then
+              if gh release view "$REL_TAG" --repo "$PRIV_REPO" >/dev/null 2>&1 || \
+                 gh release create "$REL_TAG" --repo "$PRIV_REPO" --title "Dossier Master (${DOC_TOPIC})" --notes "Uncompressed CRF-18 masters from ${RUN_URL}" >/dev/null 2>&1; then
+                gh release upload "$REL_TAG" generated_dossier/output_*.mp4 --repo "$PRIV_REPO" --clobber && UPLOADED_REL=1 || true
+              fi
+            fi
+          fi
+
           SENT=0
           for TAG in long short; do
             MP4="generated_dossier/output_${TAG}.mp4"
@@ -181,22 +195,29 @@ jobs:
               continue
             fi
             SIZE_BYTES=$(stat -c%s "$MP4")
-            SEND_FILE="$MP4"
-            NOTE="Full CRF-18 master attached."
-            if [ "$SIZE_BYTES" -gt 48000000 ]; then
-              ffmpeg -y -i "$MP4" -vf "scale='min(1280,iw)':-2" -c:v libx264 -preset fast -crf 28 -c:a aac -b:a 128k -movflags +faststart "generated_dossier/telegram_preview_${TAG}.mp4"
-              SEND_FILE="generated_dossier/telegram_preview_${TAG}.mp4"
-              NOTE="Preview sent (master is $((SIZE_BYTES / 1048576)) MB)."
-            fi
-
+            SIZE_MB=$((SIZE_BYTES / 1048576))
             LABEL=$([ "$TAG" = "long" ] && echo "16:9 Full Documentary" || echo "9:16 Hook Short")
-            CAPTION=$(printf "🎬 UnsealedFiles Ready (%s)\nTopic: %s\n%s\n%s\nRun: %s" "${LABEL}" "${DOC_TOPIC}" "${YT_SUMMARY}" "${NOTE}" "${RUN_URL}")
 
-            RESP=$(curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo" \
-              -F "chat_id=${TELEGRAM_CHAT_ID}" \
-              -F "video=@${SEND_FILE}" \
-              -F "supports_streaming=true" \
-              -F "caption=${CAPTION}")
+            if [ "$SIZE_BYTES" -le 48000000 ]; then
+              NOTE="Uncompressed full master attached (${SIZE_MB} MB)."
+              if [ "$UPLOADED_REL" -eq 1 ]; then
+                NOTE="${NOTE} | Private Release: ${REL_URL}"
+              fi
+              CAPTION=$(printf "🎬 UnsealedFiles Ready (%s)\nTopic: %s\n%s\n%s\nRun: %s" "${LABEL}" "${DOC_TOPIC}" "${YT_SUMMARY}" "${NOTE}" "${RUN_URL}")
+              RESP=$(curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
+                -F "chat_id=${TELEGRAM_CHAT_ID}" \
+                -F "document=@${MP4}" \
+                -F "caption=${CAPTION}")
+            else
+              if [ "$UPLOADED_REL" -eq 1 ]; then
+                MSG=$(printf "🎬 UnsealedFiles Full Master Ready (%s — %s MB, ZERO compression)\nTopic: %s\n%s\nDownload (private repo): %s\nRun: %s" "${LABEL}" "${SIZE_MB}" "${DOC_TOPIC}" "${YT_SUMMARY}" "${REL_URL}" "${RUN_URL}")
+              else
+                MSG=$(printf "🎬 UnsealedFiles Ready (%s — %s MB)\nTopic: %s\n%s\nNote: Master >48MB; set PRIVATE_REPO_TOKEN for private Release link.\nRun: %s" "${LABEL}" "${SIZE_MB}" "${DOC_TOPIC}" "${YT_SUMMARY}" "${RUN_URL}")
+              fi
+              RESP=$(curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+                -d "chat_id=${TELEGRAM_CHAT_ID}" \
+                --data-urlencode "text=${MSG}")
+            fi
             echo "$RESP" | grep -q '"ok":true' && { echo "[OK] Telegram delivered ${TAG}."; SENT=$((SENT + 1)); } || echo "[ERR] Telegram failed for ${TAG}: $RESP"
           done
 
