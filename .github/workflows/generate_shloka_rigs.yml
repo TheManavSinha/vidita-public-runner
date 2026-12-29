@@ -1,0 +1,52 @@
+name: Generate 40 Shloka Articulated Rigs (Private Repo)
+
+on:
+  workflow_dispatch:
+    inputs:
+      batch_start:
+        description: "Start index (0-39)"
+        required: false
+        default: "0"
+        type: string
+      batch_count:
+        description: "Number of rigs to generate in this run (e.g. 20 or 40)"
+        required: false
+        default: "40"
+        type: string
+
+jobs:
+  build_rigs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Private Engine
+        uses: actions/checkout@v4
+        with:
+          repository: TheManavSinha/vidita-reels-autopilot
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
+
+      - name: Setup Python Deps
+        run: pip install -q pillow numpy requests
+
+      - name: Generate Articulated Rigs
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 factory/generate_40_shloka_rigs.py \
+            --batch-start "${{ inputs.batch_start }}" \
+            --batch-count "${{ inputs.batch_count }}"
+
+      - name: Commit & Push New Rigs to Private Repo Only
+        run: |
+          git config user.name "Vidita Rig Factory"
+          git config user.email "bot@vidita.local"
+          git add factory/rigs/
+          if ! git diff --cached --quiet; then
+            git commit -m "Add newly generated articulated shloka rigs + updated rig_catalog.json"
+            git pull --rebase origin main
+            git push
+          else
+            echo "No new rigs to commit."
+          fi
