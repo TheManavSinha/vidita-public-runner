@@ -174,3 +174,11 @@ jobs:
               except Exception as exc:
                   print("[IG] WARN", ch, exc)
           PY
+
+      - name: Sync New Rigs & Backgrounds to Private Repo
+        if: always()
+        run: |
+          if [ -f "factory/sync_private_assets.py" ]; then
+            python3 factory/sync_private_assets.py || true
+          fi
+
