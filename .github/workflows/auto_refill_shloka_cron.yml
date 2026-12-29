@@ -1,0 +1,302 @@
+name: Off-Peak Shloka & Vedic Hymn Auto-Refill (01:47 AM IST)
+
+# Runs daily at 01:47 AM IST (20:17 UTC) — well ahead of auto_refill_offpeak_cron.yml (03:17 AM IST)
+# and publish_queued_shorts.yml (05:35 PM IST).
+# Renders 1 fresh EN + HI Shloka/Vedic Hymn pair in a single pass and refills
+# queued_shorts/jyotish_kendra_en/ and queued_shorts/jyotish_kendra_hi/ in private vidita-reels-autopilot.
+
+on:
+  schedule:
+    - cron: "17 20 * * *"
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Optional custom Shloka/Hymn topic (blank = auto-pick fresh unqueued topic)"
+        required: false
+        default: ""
+        type: string
+      content_type:
+        description: "Format type"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - hymn
+          - song
+          - verse
+      series:
+        description: "Series category"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - vedic_upanishad
+          - high_energy_stotra
+          - life_lesson_stotra
+          - bhagavad_gita
+      plan_json:
+        description: "Optional pre-verified plan JSON path in private repo (0 LLM tokens)"
+        required: false
+        default: ""
+        type: string
+      max_queue:
+        description: "Skip refill if both EN & HI already have this many unpublished Shorts"
+        required: false
+        default: "5"
+        type: string
+      force:
+        description: "Force refill even if queue is already full"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vidita-shloka-refill
+  cancel-in-progress: false
+
+jobs:
+  refill_shloka_pair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Private Engine (vidita-reels-autopilot)
+        uses: actions/checkout@v4
+        with:
+          repository: TheManavSinha/vidita-reels-autopilot
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
+
+      - name: Check Queue Depth & Pick Fresh Topic
+        id: pick
+        run: |
+          python3 - << 'PY'
+          import json, os, re
+          from pathlib import Path
+
+          max_q = int("${{ github.event.inputs.max_queue || '5' }}")
+          force = "${{ github.event.inputs.force || 'false' }}".lower() == "true"
+          req_topic = """${{ github.event.inputs.topic || '' }}""".strip()
+          req_ct = "${{ github.event.inputs.content_type || 'auto' }}"
+          req_series = "${{ github.event.inputs.series || 'auto' }}"
+          req_plan = "${{ github.event.inputs.plan_json || '' }}".strip()
+
+          pub_path = Path("queued_shorts/published.json")
+          published = set()
+          if pub_path.exists():
+              try:
+                  raw = json.loads(pub_path.read_text(encoding="utf-8"))
+                  if isinstance(raw, dict):
+                      for v in raw.values():
+                          if isinstance(v, list):
+                              published.update(str(x) for x in v)
+                          elif isinstance(v, dict):
+                              published.update(str(k) for k in v.keys())
+                  elif isinstance(raw, list):
+                      published.update(str(x) for x in raw)
+              except Exception:
+                  pass
+
+          def pending_count(ch: str) -> int:
+              d = Path("queued_shorts") / ch
+              if not d.is_dir():
+                  return 0
+              return sum(1 for p in d.glob("*.mp4") if p.name not in published and f"{ch}/{p.name}" not in published)
+
+          en_pending = pending_count("jyotish_kendra_en")
+          hi_pending = pending_count("jyotish_kendra_hi")
+          print(f"Pending unpublished Shorts -> EN: {en_pending}, HI: {hi_pending} (cap={max_q}, force={force})")
+
+          if not force and not req_topic and not req_plan and min(en_pending, hi_pending) >= max_q:
+              print("Both EN and HI queues are already full. Skipping refill.")
+              with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+                  f.write("skip=true\n")
+              raise SystemExit(0)
+
+          CATALOG = [
+              ("shanti_path_yajurveda", "Shukla Yajurveda 36.17 Shanti Path: Cosmic Peace Prayer", "hymn", "vedic_upanishad"),
+              ("asato_ma_sadgamaya", "Brihadaranyaka Upanishad 1.3.28: Asato Ma Sadgamaya", "hymn", "vedic_upanishad"),
+              ("isavasya_invocation", "Isavasya Upanishad Shanti Mantra: Om Purnamadah Purnamidam", "hymn", "vedic_upanishad"),
+              ("rigveda_aa_no_bhadrah", "Rig Veda 1.89.1: Aa No Bhadrah Kratavo Yantu Vishwatah", "hymn", "vedic_upanishad"),
+              ("gayatri_mahamantra", "Rig Veda 3.62.10: Gayatri Mantra Meaning & Vibration", "hymn", "vedic_upanishad"),
+              ("shiv_tandav_stotra", "Ravana's Shiva Tandava Stotram: Jatatavigalajjala", "song", "high_energy_stotra"),
+              ("mahishasura_mardini", "Aigiri Nandini: Mahishasura Mardini Stotram", "song", "high_energy_stotra"),
+              ("bhaja_govindam_wealth", "Bhaja Govindam: Yavad Vittoparjana Saktah", "song", "life_lesson_stotra"),
+              ("gita_karmanye_vadhikaraste", "Bhagavad Gita 2.47: Karmanye Vadhikaraste", "verse", "bhagavad_gita"),
+              ("gita_uddhared_atmana", "Bhagavad Gita 6.5: Uddhared Atmanatmanam (Be Your Own Friend)", "verse", "bhagavad_gita"),
+              ("nirvana_shatakam", "Adi Shankaracharya Nirvana Shatakam: Mano Buddhyahankara", "song", "life_lesson_stotra"),
+              ("surya_aditya_hridayam", "Aditya Hridayam: Victory Hymn Taught to Lord Rama", "song", "high_energy_stotra"),
+          ]
+
+          existing_names = {
+              p.name.lower()
+              for ch in ("jyotish_kendra_en", "jyotish_kendra_hi")
+              for p in (Path("queued_shorts") / ch).glob("*.mp4")
+          } | {x.lower() for x in published}
+
+          if req_topic:
+              slug = re.sub(r"[^a-z0-9]+", "_", req_topic.lower()).strip("_")[:42] or "custom_shloka"
+              ct = "hymn" if req_ct == "auto" else req_ct
+              series = "vedic_upanishad" if req_series == "auto" else req_series
+              topic = req_topic
+          else:
+              picked = None
+              for sl, tp, ct_i, sr_i in CATALOG:
+                  if not any(sl in name for name in existing_names):
+                      picked = (sl, tp, ct_i, sr_i)
+                      break
+              if not picked:
+                  picked = CATALOG[(en_pending + hi_pending) % len(CATALOG)]
+              slug, topic, ct_i, sr_i = picked
+              ct = ct_i if req_ct == "auto" else req_ct
+              series = sr_i if req_series == "auto" else req_series
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("skip=false\n")
+              f.write(f"slug={slug}\n")
+              f.write(f"topic={topic}\n")
+              f.write(f"content_type={ct}\n")
+              f.write(f"series={series}\n")
+              f.write(f"plan_json={req_plan}\n")
+          print(f"Selected -> slug={slug} | type={ct} | series={series} | topic={topic}")
+          PY
+
+      - name: Setup Python & System Deps
+        if: steps.pick.outputs.skip != 'true'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core
+          pip install -q pillow edge-tts faster-whisper requests
+
+      - name: Render Single-Pass EN + HI Shloka Reels
+        if: steps.pick.outputs.skip != 'true'
+        env:
+          OPENROUTER_API_KEYS: ${{ secrets.OPENROUTER_API_KEYS }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          NVIDIA_NIM_API_KEYS: ${{ secrets.NVIDIA_NIM_API_KEYS }}
+          COHERE_API_KEYS: ${{ secrets.COHERE_API_KEYS }}
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          XKIRO_API_KEY: ${{ secrets.XKIRO_API_KEY }}
+          XKIRO_API_KEYS: ${{ secrets.XKIRO_API_KEYS }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          mkdir -p out_shloka
+          PLAN_ARG=""
+          if [ -n "${{ steps.pick.outputs.plan_json }}" ] && [ -f "${{ steps.pick.outputs.plan_json }}" ]; then
+            PLAN_ARG="--plan-json ${{ steps.pick.outputs.plan_json }}"
+          fi
+          python3 factory/shloka_song_reel.py \
+            --topic "${{ steps.pick.outputs.topic }}" \
+            --content-type "${{ steps.pick.outputs.content_type }}" \
+            --series "${{ steps.pick.outputs.series }}" \
+            --lang en \
+            --bg-mode scene \
+            --chhand-speed 0 \
+            $PLAN_ARG \
+            --save-plan out_shloka/plan.json \
+            --out out_shloka/shloka_en.mp4 \
+            --out-hi out_shloka/shloka_hi.mp4
+
+      - name: Queue EN + HI Videos into queued_shorts & Update metadata.json
+        if: steps.pick.outputs.skip != 'true'
+        run: |
+          python3 - << 'PY'
+          import json, shutil
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          slug = "${{ steps.pick.outputs.slug }}"
+          topic = """${{ steps.pick.outputs.topic }}""".strip()
+          stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
+
+          plan = {}
+          plan_file = Path("out_shloka/plan.json")
+          if plan_file.exists():
+              try:
+                  plan = json.loads(plan_file.read_text(encoding="utf-8"))
+              except Exception:
+                  plan = {}
+
+          stotra_name = plan.get("stotra_name") or topic
+          hook_en = plan.get("hook_en") or stotra_name
+          hook_hi = plan.get("hook_hi") or stotra_name
+
+          targets = [
+              (
+                  "jyotish_kendra_en",
+                  "YT_REFRESH_TOKEN_JYOTISH_EN",
+                  Path("out_shloka/shloka_en.mp4"),
+                  f"jk_en_shloka_{stamp}_{slug}.mp4",
+                  f"{hook_en[:82]} #shorts #sanskrit",
+                  f"{stotra_name}\n\nAuthentic Sanskrit chanting with synchronized English meaning.\n\n#VedicChants #Sanskrit #SanatanDharma #JyotishKendra #Shorts",
+                  ["Sanskrit", "Vedic chants", "mantra", stotra_name, "Sanatan Dharma", "Jyotish Kendra", "shorts"],
+              ),
+              (
+                  "jyotish_kendra_hi",
+                  "YT_REFRESH_TOKEN_JYOTISH_HI",
+                  Path("out_shloka/shloka_hi.mp4"),
+                  f"jk_hi_shloka_{stamp}_{slug}.mp4",
+                  f"{hook_hi[:82]} #shorts #sanskrit",
+                  f"{stotra_name}\n\nशुद्ध संस्कृत उच्चारण और हिंदी अर्थ सहित।\n\n#VedicChants #Sanskrit #SanatanDharma #JyotishKendra #Shorts",
+                  ["Sanskrit", "Vedic mantra", "Hindi", stotra_name, "Sanatan Dharma", "Jyotish Kendra", "shorts"],
+              ),
+          ]
+
+          for ch, tok_env, src_mp4, dst_name, title, desc, tags in targets:
+              if not src_mp4.exists():
+                  print(f"[WARN] Missing rendered file: {src_mp4}")
+                  continue
+              ch_dir = Path("queued_shorts") / ch
+              ch_dir.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(src_mp4, ch_dir / dst_name)
+
+              meta_path = ch_dir / "metadata.json"
+              if meta_path.exists():
+                  meta = json.loads(meta_path.read_text(encoding="utf-8"))
+              else:
+                  meta = {"pack_version": "shloka_auto_refill_v1", "channel": ch, "videos": []}
+
+              videos = [v for v in meta.get("videos", []) if v.get("filename") != dst_name]
+              videos.append({
+                  "filename": dst_name,
+                  "channel": ch,
+                  "refresh_token_env": tok_env,
+                  "category_id": "27",
+                  "title": title,
+                  "description": desc,
+                  "tags": tags,
+              })
+              meta["videos"] = videos
+              meta_path.write_text(json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+              print(f"[QUEUED] {ch}/{dst_name}")
+          PY
+
+      - name: Tag New Rigs & Backgrounds & Push Queue to Private Repo
+        if: steps.pick.outputs.skip != 'true'
+        run: |
+          if [ -f "factory/sync_private_assets.py" ]; then
+            python3 -c "import factory.sync_private_assets as s; s.build_index()" || true
+          fi
+          git config user.name "vidita-factory-bot"
+          git config user.email "vidita-factory@users.noreply.github.com"
+          git add queued_shorts/jyotish_kendra_en/ queued_shorts/jyotish_kendra_hi/ factory/rigs/ factory/bgs/ factory/asset_tags.json 2>/dev/null || true
+          git diff --cached --quiet || git commit -m "feat(shloka-refill): queue EN+HI ${{ steps.pick.outputs.slug }} & sync assets [skip ci]"
+          git pull --rebase origin main || true
+          git push origin HEAD:main
+
+      - name: Notify Telegram (Optional)
+        if: steps.pick.outputs.skip != 'true' && always()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+            MSG=$(printf "🕉️ Shloka Auto-Refill Complete\nTopic: %s\nQueued in: queued_shorts/jyotish_kendra_en & jyotish_kendra_hi\nStatus: %s" "${{ steps.pick.outputs.topic }}" "${{ job.status }}")
+            curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              -d "chat_id=${TELEGRAM_CHAT_ID}" \
+              --data-urlencode "text=${MSG}" >/dev/null || true
+          fi
