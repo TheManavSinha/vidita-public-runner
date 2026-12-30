@@ -104,5 +104,8 @@ jobs:
           if [ -f queued_shorts/published.json ]; then
             git add queued_shorts/published.json
             git commit -m "chore: record drip-fed YouTube Shorts" || true
-            git push origin main || true
+            for i in 1 2 3; do
+              git pull --rebase --autostash origin main && git push origin main && break
+              sleep 5
+            done
           fi
