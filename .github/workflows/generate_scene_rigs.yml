@@ -11,6 +11,10 @@ on:
         description: "Max rigs to generate in this run (0 = all in category)"
         required: false
         default: "32"
+      overwrite:
+        description: "Overwrite existing rigs (true/false)"
+        required: false
+        default: "false"
       custom_name:
         description: "Optional custom snake_case scene name"
         required: false
@@ -52,7 +56,8 @@ jobs:
           if [ -n "${{ github.event.inputs.custom_name }}" ] && [ -n "${{ github.event.inputs.custom_prompt }}" ]; then
             python3 factory/generate_yatodharma_scene_rig.py               --name "${{ github.event.inputs.custom_name }}"               --custom "${{ github.event.inputs.custom_prompt }}"
           else
-            python3 factory/generate_yatodharma_scene_rig.py               --category "${{ github.event.inputs.category }}"               --limit "${{ github.event.inputs.limit }}"
+            python3 factory/generate_yatodharma_scene_rig.py               --category "${{ github.event.inputs.category }}"               --limit "${{ github.event.inputs.limit }}" \
+              $([ "${{ github.event.inputs.overwrite }}" = "true" ] && echo "--overwrite")
           fi
           echo "=== TOTAL SCENE RIGS IN TEMPLATES ==="
           ls -1 factory/assets/yatodharma/templates/*.js | wc -l
