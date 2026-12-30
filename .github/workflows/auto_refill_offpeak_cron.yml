@@ -28,12 +28,12 @@ on:
         default: auto
       topic:
         description: "Optional custom topic (only used when a single channel is selected)"
+        required: false
+        default: ""
       count:
         description: "Videos per channel (1 to 3)"
         required: false
         default: "1"
-        required: false
-        default: ""
 
 permissions:
   contents: write
