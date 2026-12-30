@@ -61,6 +61,7 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY || secrets.GROQ_API_KEYS }}
           GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY || secrets.OPENROUTER_API_KEYS }}
+          OPENROUTER_API_KEYS: ${{ secrets.OPENROUTER_API_KEYS }}
         run: |
           python3 - << 'EOF'
           import json, os, random, re, urllib.request
@@ -167,6 +168,25 @@ jobs:
                           return " ".join(txt.strip('" `').splitlines()).strip()
                   except Exception as e:
                       print(f"Gemini topic fallback: {e}")
+              okey = first_key(["OPENROUTER_API_KEY", "OPENROUTER_API_KEYS"])
+              if okey:
+                  try:
+                      body = json.dumps({
+                          "model": "openrouter/free",
+                          "messages": [{"role": "user", "content": prompt}],
+                          "temperature": 0.95,
+                          "max_tokens": 80,
+                      }).encode("utf-8")
+                      req = urllib.request.Request(
+                          "https://openrouter.ai/api/v1/chat/completions",
+                          data=body,
+                          headers={"Authorization": f"Bearer {okey}", "Content-Type": "application/json"},
+                      )
+                      with urllib.request.urlopen(req, timeout=25) as r:
+                          txt = json.loads(r.read().decode("utf-8"))["choices"][0]["message"]["content"].strip()
+                          return " ".join(txt.strip('" `').splitlines()).strip()
+                  except Exception as e:
+                      print(f"OpenRouter topic fallback: {e}")
               return ""
 
           topic = req_topic or llm_pick_topic() or f"Deep Dive into {ch.replace('_', ' ')} ({random.randint(100,999)})"
