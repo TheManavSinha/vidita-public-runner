@@ -7,7 +7,7 @@ name: Off-Peak Shloka & Vedic Hymn Auto-Refill (01:47 AM IST)
 
 on:
   schedule:
-    - cron: "17 20 * * *"
+    - cron: "17 20 * * 0-5"
   workflow_dispatch:
     inputs:
       topic:

@@ -1,18 +1,18 @@
-name: Off-Peak Auto-Refill Shorts Factory (03:17 AM IST)
+name: Off-Peak Auto-Refill Shorts Factory (03:17 AM IST Mon-Sat)
 
-# Runs daily at 03:17 AM IST (21:47 UTC) — completely off-peak and far from
-# your 6:30 PM IST (13:00 UTC) publish_queued_shorts.yml cron.
-# Automatically picks whichever channel has the fewest queued Shorts (cap: 5/channel),
-# generates 1 fresh non-repeated Short using free LLM APIs + deep-voice Hindi/Sanskrit TTS
-# + headless Chromium, and pushes straight into queued_shorts/.
+# Runs Mon-Sat at 03:17 AM IST (21:47 UTC Sun-Fri; skips Sunday IST).
+# Never stops at a fixed cap — always generates 1 fresh non-repeated Short for the
+# lowest-count channel using editorial directions + free LLM topic discovery and
+# pushes straight into private vidita-reels-autopilot/queued_shorts/.
 
 on:
   schedule:
-    - cron: "47 21 * * *"
+    # 3:17 AM IST Mon-Sat = 21:47 UTC Sun-Fri (skips Sunday IST)
+    - cron: "47 21 * * 0-5"
   workflow_dispatch:
     inputs:
       channel:
-        description: "Force a specific channel (leave 'auto' to refill lowest queue)"
+        description: "Force a specific channel (leave 'auto' to pick lowest queue)"
         type: choice
         options:
           - auto
@@ -30,7 +30,7 @@ on:
           - hyperframes
         default: auto
       topic:
-        description: "Optional custom topic (leave blank for auto-picked fresh topic)"
+        description: "Optional custom topic (leave blank for dynamic LLM topic)"
         required: false
         default: ""
 
@@ -59,55 +59,57 @@ jobs:
           sudo apt-get install -y -qq chromium-browser || sudo apt-get install -y -qq chromium
           pip install --quiet websockets edge-tts
 
-      - name: Pick Channel, Engine Mode, Palette & Fresh Topic
+      - name: Pick Channel, Engine Mode, Palette & Dynamic Fresh Topic
         id: pick
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_API_KEYS }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY || secrets.GROQ_API_KEYS }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY || secrets.OPENROUTER_API_KEYS }}
         run: |
           python3 - << 'EOF'
-          import json, os, random
+          import json, os, random, re, urllib.request
           from pathlib import Path
 
           req_ch = "${{ github.event.inputs.channel || 'auto' }}"
           req_mode = "${{ github.event.inputs.mode || 'auto' }}"
           req_topic = """${{ github.event.inputs.topic || '' }}""".strip()
 
-          TOPICS = {
-              "ai_tools_daily": [
-                  "Why Local Small AI Models Beat Cloud APIs for Daily Automation",
-                  "How MCP Connects AI Agents Directly to Your Browser and Files",
-                  "RAG vs Long Context: Why Vector Memory Still Wins in 2026",
-                  "Multi-Agent Orchestration: Planner, Executor, Verifier Explained",
-              ],
-              "jyotish_kendra_en": [
-                  "Ramayana Surya Vansha: The Complete Royal Family Tree of Lord Rama",
-                  "Navagraha: The 9 Cosmic Planets and Their Sacred Vehicles",
-                  "The 12 Jyotirlingas: Where Each Sacred Light Appeared in India",
-                  "Samudra Manthan: The 14 Cosmic Treasures Pulled from the Ocean",
-              ],
-              "jyotish_kendra_hi": [
-                  "रामायण सूर्यवंश: प्रभु श्री राम की संपूर्ण वंशावली का रहस्य",
-                  "समुद्र मंथन से निकले 14 दिव्य रत्नों का वास्तविक अर्थ",
-                  "नवग्रहों के 9 वाहन और उनका ज्योतिषीय महत्व",
-                  "कुरुक्षेत्र से पहले श्री कृष्ण का विराट रूप: गीता अध्याय 11",
-              ],
-          }
+          CHANNELS = ["ai_tools_daily", "jyotish_kendra_en", "jyotish_kendra_hi"]
           PALETTES = {
               "ai_tools_daily": ["volcanic_amber", "emerald_matrix", "copper_rose", "imperial_violet", "saffron_graphite"],
               "jyotish_kendra_en": ["temple_maroon", "sacred_emerald", "royal_violet", "saffron_ember", "copper_obsidian"],
               "jyotish_kendra_hi": ["saffron_ember", "royal_violet", "temple_maroon", "sacred_emerald", "copper_obsidian"],
           }
+          DIRECTIONS = {
+              "ai_tools_daily": (
+                  "Generate ONE fresh, high-curiosity YouTube Short topic in English for an AI Tools & Builders channel. "
+                  "Focus on concrete real-world mechanisms: open-source AI agents, local LLMs, MCP workflows, coding IDEs "
+                  "(Cursor, Claude Code, Cline, Aider, Ollama, n8n, vLLM, DeepSeek, Qwen), memory/RAG architectures, or "
+                  "counter-intuitive AI engineering truths. Return ONLY the concise topic title (8-14 words), no quotes."
+              ),
+              "jyotish_kendra_en": (
+                  "Generate ONE fresh, deeply researched YouTube Short topic in English for a Sanatana Dharma & Jyotish channel. "
+                  "Focus on Vedic cosmology, Puranic lineages/family trees, lesser-known Mahabharata/Ramayana wisdom, "
+                  "sacred temples/yantras, Navagraha/Nakshatra secrets, or Upanishadic insights. Return ONLY the concise topic title (8-14 words), no quotes."
+              ),
+              "jyotish_kendra_hi": (
+                  "Generate ONE fresh, deeply researched YouTube Short topic in natural Devanagari Hindi for a Jyotish & Sanatana Dharma channel. "
+                  "Focus on Puranic vanshavali, Gita/Mahabharata/Ramayana rahasya, Navagraha/Nakshatra jyotish, sacred temples, "
+                  "or Vedic cosmology. Return ONLY the concise Devanagari Hindi title (8-15 words), no quotes."
+              ),
+          }
 
           if req_ch == "auto":
-              counts = {}
-              for ch in TOPICS:
-                  d = Path("queued_shorts") / ch
-                  counts[ch] = len(list(d.glob("*.mp4"))) if d.is_dir() else 0
-              # Skip refill if every channel already has 5+ queued Shorts
-              if min(counts.values()) >= 5:
-                  print("QUEUE_FULL=true")
-                  with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-                      f.write("skip=true\n")
-                  raise SystemExit(0)
-              ch = min(counts, key=counts.get)
+              counts = {
+                  ch: (len(list((Path("queued_shorts") / ch).glob("*.mp4"))) if (Path("queued_shorts") / ch).is_dir() else 0)
+                  for ch in CHANNELS
+              }
+              # Never stop on a cap — always pick the lowest-count channel (tie-break randomly)
+              min_c = min(counts.values())
+              ch = random.choice([c for c, n in counts.items() if n == min_c])
+              print(f"QUEUE_COUNTS={counts} -> picking {ch}")
           else:
               ch = req_ch
 
@@ -116,21 +118,91 @@ jobs:
           else:
               mode = req_mode
 
-          topic = req_topic or random.choice(TOPICS[ch])
+          # Gather already-used titles/slugs so LLM never repeats
+          used = []
+          mp = Path("queued_shorts") / ch / "metadata.json"
+          if mp.is_file():
+              try:
+                  for v in json.loads(mp.read_text(encoding="utf-8")).get("videos", []):
+                      if isinstance(v, dict) and v.get("title"):
+                          used.append(str(v["title"]))
+              except Exception:
+                  pass
+          sb_dir = Path("factory/storyboards")
+          if sb_dir.is_dir():
+              used.extend(p.stem.replace("_", " ") for p in sorted(sb_dir.glob("*.json"))[-30:])
+
+          def first_key(env_names):
+              for n in env_names:
+                  raw = os.environ.get(n, "").strip()
+                  if raw:
+                      return re.split(r"[\s,;]+", raw)[0].strip()
+              return ""
+
+          def llm_pick_topic():
+              avoid_str = "; ".join(used[-25:]) if used else "none"
+              prompt = f"{DIRECTIONS[ch]}
+Mode: {mode}.
+Do NOT repeat or closely overlap any of these existing topics: {avoid_str}"
+              # 1) Try Groq
+              gkey = first_key(["GROQ_API_KEY", "GROQ_API_KEYS"])
+              if gkey:
+                  try:
+                      body = json.dumps({
+                          "model": "llama-3.3-70b-versatile",
+                          "messages": [{"role": "user", "content": prompt}],
+                          "temperature": 0.95,
+                          "max_tokens": 80,
+                      }).encode("utf-8")
+                      req = urllib.request.Request(
+                          "https://api.groq.com/openai/v1/chat/completions",
+                          data=body,
+                          headers={"Authorization": f"Bearer {gkey}", "Content-Type": "application/json"},
+                      )
+                      with urllib.request.urlopen(req, timeout=20) as r:
+                          txt = json.loads(r.read().decode("utf-8"))["choices"][0]["message"]["content"].strip()
+                          return " ".join(txt.strip(""'` ").splitlines()).strip()
+                  except Exception as e:
+                      print(f"Groq topic fallback: {e}")
+              # 2) Try Gemini
+              gem = first_key(["GEMINI_API_KEY", "GEMINI_API_KEYS"])
+              if gem:
+                  try:
+                      body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
+                      req = urllib.request.Request(
+                          f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gem}",
+                          data=body,
+                          headers={"Content-Type": "application/json"},
+                      )
+                      with urllib.request.urlopen(req, timeout=20) as r:
+                          txt = json.loads(r.read().decode("utf-8"))["candidates"][0]["content"]["parts"][0]["text"].strip()
+                          return " ".join(txt.strip(""'` ").splitlines()).strip()
+                  except Exception as e:
+                      print(f"Gemini topic fallback: {e}")
+              return ""
+
+          topic = req_topic or llm_pick_topic() or f"Deep Dive into {ch.replace('_', ' ')} ({random.randint(100,999)})"
+          topic = " ".join(topic.split())
           palette = random.choice(PALETTES[ch])
 
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-              f.write("skip=false\n")
-              f.write(f"channel={ch}\n")
-              f.write(f"mode={mode}\n")
-              f.write(f"topic={topic}\n")
-              f.write(f"palette={palette}\n")
+              f.write("skip=false
+")
+              f.write(f"channel={ch}
+")
+              f.write(f"mode={mode}
+")
+              f.write(f"topic={topic}
+")
+              f.write(f"palette={palette}
+")
           print(f"SELECTED channel={ch} mode={mode} palette={palette} topic={topic}")
           EOF
 
       - name: Generate & Render Short (Off-Peak Free Compute)
         if: steps.pick.outputs.skip != 'true'
         env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
           XKIRO_API_KEY: ${{ secrets.XKIRO_API_KEY || secrets.XKIRO_API_KEYS }}
           XKIRO_API_KEYS: ${{ secrets.XKIRO_API_KEYS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_API_KEYS }}
@@ -144,12 +216,7 @@ jobs:
           COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
           COHERE_API_KEYS: ${{ secrets.COHERE_API_KEYS }}
         run: |
-          python3 factory/generate_dual_storyboard.py \
-            --mode "${{ steps.pick.outputs.mode }}" \
-            --channel "${{ steps.pick.outputs.channel }}" \
-            --topic "${{ steps.pick.outputs.topic }}" \
-            --palette "${{ steps.pick.outputs.palette }}" \
-            --repo-root .
+          python3 factory/generate_dual_storyboard.py             --mode "${{ steps.pick.outputs.mode }}"             --channel "${{ steps.pick.outputs.channel }}"             --topic "${{ steps.pick.outputs.topic }}"             --palette "${{ steps.pick.outputs.palette }}"             --repo-root .
 
       - name: Commit & Push to Daily Drip-Feed Queue
         if: steps.pick.outputs.skip != 'true'
