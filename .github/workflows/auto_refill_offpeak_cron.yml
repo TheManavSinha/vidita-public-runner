@@ -28,6 +28,10 @@ on:
         default: auto
       topic:
         description: "Optional custom topic (only used when a single channel is selected)"
+      count:
+        description: "Videos per channel (1 to 3)"
+        required: false
+        default: "1"
         required: false
         default: ""
 
@@ -176,46 +180,55 @@ jobs:
               return ""
 
           failures = []
-          for ch in target_channels:
-              mode = ("hyperframes" if ch == "ai_tools_daily" else random.choice(["lineage_tree", "yatodharma"])) if req_mode == "auto" else req_mode
-              used = []
-              mp = Path("queued_shorts") / ch / "metadata.json"
-              if mp.is_file():
-                  try:
-                      for v in json.loads(mp.read_text(encoding="utf-8")).get("videos", []):
-                          if isinstance(v, dict) and v.get("title"):
-                              used.append(str(v["title"]))
-                  except Exception:
-                      pass
-              sb_dir = Path("factory/storyboards")
-              if sb_dir.is_dir():
-                  used.extend(p.stem.replace("_", " ") for p in sorted(sb_dir.glob("*.json"))[-30:])
+          batch_count = max(1, min(3, int('''${{ github.event.inputs.count || '1' }}'''.strip() or '1')))
+          for _b_idx in range(batch_count):
+            for ch in target_channels:
+                mode = ("hyperframes" if ch == "ai_tools_daily" else random.choice(["lineage_tree", "yatodharma"])) if req_mode == "auto" else req_mode
+                used = []
+                mp = Path("queued_shorts") / ch / "metadata.json"
+                if mp.is_file():
+                    try:
+                        for v in json.loads(mp.read_text(encoding="utf-8")).get("videos", []):
+                            if isinstance(v, dict) and v.get("title"):
+                                used.append(str(v["title"]))
+                    except Exception:
+                        pass
+                sb_dir = Path("factory/storyboards")
+                if sb_dir.is_dir():
+                    used.extend(p.stem.replace("_", " ") for p in sorted(sb_dir.glob("*.json"))[-30:])
 
-              viral_ai_topic = ""
-              if ch == "ai_tools_daily" and not (len(target_channels) == 1 and req_topic):
-                  try:
-                      _out = subprocess.check_output(["python3", "factory/fetch_viral_ai_topic.py", "--repo-root", ".", "--pick-one"], text=True, timeout=30).strip()
-                      if _out:
-                          viral_ai_topic = _out
-                          print(f"[topic] VIRAL GITHUB PICK -> {viral_ai_topic}")
-                  except Exception as _e:
-                      print(f"[topic] WARN fetch_viral_ai_topic failed: {_e}")
-              topic = (req_topic if len(target_channels) == 1 and req_topic else "") or viral_ai_topic or llm_pick_topic(ch, mode, used) or f"Untold Insight in {ch.replace('_', ' ')} ({random.randint(100,999)})"
-              topic = " ".join(topic.split())
-              palette = random.choice(PALETTES[ch])
-              print(f"\n=== RENDERING channel={ch} mode={mode} palette={palette} topic={topic} ===")
-              cmd = [
-                  sys.executable, "factory/generate_dual_storyboard.py",
-                  "--mode", mode, "--channel", ch, "--topic", topic, "--palette", palette, "--repo-root", ".",
-              ]
-              res = subprocess.run(cmd)
-              if res.returncode != 0:
-                  print(f"[ERROR] Failed for {ch} (rc={res.returncode})")
-                  failures.append(ch)
+                viral_ai_topic = ""
+                if ch == "ai_tools_daily" and not (len(target_channels) == 1 and req_topic):
+                    try:
+                        _out = subprocess.check_output(["python3", "factory/fetch_viral_ai_topic.py", "--repo-root", ".", "--pick-one"], text=True, timeout=30).strip()
+                        if _out:
+                            viral_ai_topic = _out
+                            print(f"[topic] VIRAL GITHUB PICK -> {viral_ai_topic}")
+                    except Exception as _e:
+                        print(f"[topic] WARN fetch_viral_ai_topic failed: {_e}")
+                topic = (req_topic if len(target_channels) == 1 and req_topic else "") or viral_ai_topic or llm_pick_topic(ch, mode, used) or f"Untold Insight in {ch.replace('_', ' ')} ({random.randint(100,999)})"
+                topic = " ".join(topic.split())
+                palette = random.choice(PALETTES[ch])
+                print(f"\n=== RENDERING channel={ch} mode={mode} palette={palette} topic={topic} ===")
+                cmd = [
+                    sys.executable, "factory/generate_dual_storyboard.py",
+                    "--mode", mode, "--channel", ch, "--topic", topic, "--palette", palette, "--repo-root", ".",
+                ]
+                res = subprocess.run(cmd)
+                if res.returncode != 0:
+                    print(f"[ERROR] Failed for {ch} (rc={res.returncode})")
+                    failures.append(ch)
 
           if len(failures) == len(target_channels):
               sys.exit(1)
           EOF
+      - name: Post-creation video validation (ffprobe >= 30s + audio)
+        run: |
+          for f in queued_shorts/*/*.mp4; do
+            [ -f "$f" ] || continue
+            python3 factory/post_validate_video.py "$f" --delete-on-fail || true
+          done
+
 
       - name: Commit & Push All Generated Shorts to Private Queue
         run: |
