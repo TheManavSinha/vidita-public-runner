@@ -1,0 +1,70 @@
+name: Generate Yatodharma Scene Rigs (NVIDIA / Free LLM Pool)
+
+on:
+  workflow_dispatch:
+    inputs:
+      category:
+        description: "Granth pack (all, vedas, upanishads, puranas, itihas, smritis, jyotish, yoga, geography)"
+        required: true
+        default: "all"
+      limit:
+        description: "Max rigs to generate in this run (0 = all in category)"
+        required: false
+        default: "32"
+      custom_name:
+        description: "Optional custom snake_case scene name"
+        required: false
+        default: ""
+      custom_prompt:
+        description: "Optional custom visual description"
+        required: false
+        default: ""
+
+jobs:
+  generate-scene-rigs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout Private Engine Repo
+        uses: actions/checkout@v4
+        with:
+          repository: TheManavSinha/vidita-reels-autopilot
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
+          path: engine
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Generate & Node-Verify Scene Rigs
+        working-directory: engine
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          NVIDIA_NIM_API_KEYS: ${{ secrets.NVIDIA_NIM_API_KEYS }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_API_KEYS: ${{ secrets.OPENROUTER_API_KEYS }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
+        run: |
+          if [ -n "${{ github.event.inputs.custom_name }}" ] && [ -n "${{ github.event.inputs.custom_prompt }}" ]; then
+            python3 factory/generate_yatodharma_scene_rig.py               --name "${{ github.event.inputs.custom_name }}"               --custom "${{ github.event.inputs.custom_prompt }}"
+          else
+            python3 factory/generate_yatodharma_scene_rig.py               --category "${{ github.event.inputs.category }}"               --limit "${{ github.event.inputs.limit }}"
+          fi
+          echo "=== TOTAL SCENE RIGS IN TEMPLATES ==="
+          ls -1 factory/assets/yatodharma/templates/*.js | wc -l
+
+      - name: Push New Scene Rigs to Private Repo
+        working-directory: engine
+        run: |
+          git config user.name "Vidita Autopilot"
+          git config user.email "autopilot@vidita.local"
+          git add factory/assets/yatodharma/templates/*.js
+          git commit -m "feat: add generated Yatodharma Granth scene rigs" || true
+          for i in 1 2 3; do
+            git pull --rebase --autostash origin main && git push origin main && break
+            sleep 5
+          done
