@@ -45,11 +45,11 @@ on:
       en_voice_priority:
         description: "English TTS priority (kokoro,xkiro,edge or xkiro,kokoro,edge)"
         required: false
-        default: "kokoro,xkiro,edge"
+        default: "kokoro,edge"
       hi_voice_priority:
         description: "Hindi TTS priority (sarvam,xkiro,edge)"
         required: false
-        default: "sarvam,xkiro,edge"
+        default: "sarvam,edge"
 
 jobs:
   prepare-matrix:
