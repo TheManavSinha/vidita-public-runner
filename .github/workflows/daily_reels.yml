@@ -2,10 +2,16 @@ name: Public Runner — Multi-Channel Reels Autopilot
 
 on:
   schedule:
-    # 6:32 PM IST daily = 13:02 UTC (9:16 Shorts for AI Tools & Suvabha)
+    # 6:32 PM IST daily = 13:02 UTC (9:16 Shorts for all channels)
     - cron: "02 13 * * *"
-    # 10:17 AM IST every Sunday = 04:47 UTC Sunday (16:9 Long-Form for all channels)
-    - cron: "47 4 * * 0"
+    # 6:47 PM IST Tuesday = 13:17 UTC Tue (16:9 Long-Form: Suvabha & Suvabha HI)
+    - cron: "17 13 * * 2"
+    # 6:47 PM IST Wednesday = 13:17 UTC Wed (16:9 Long-Form: AI Tools Daily)
+    - cron: "17 13 * * 3"
+    # 6:47 PM IST Thursday = 13:17 UTC Thu (16:9 Long-Form: Jyotish Kendra HI)
+    - cron: "17 13 * * 4"
+    # 6:47 PM IST Friday = 13:17 UTC Fri (16:9 Long-Form: Jyotish Kendra EN)
+    - cron: "17 13 * * 5"
   workflow_dispatch:
     inputs:
       channels:
@@ -61,6 +67,8 @@ jobs:
           UPLOAD_KEYS_PRESENT: ${{ secrets.YT_REFRESH_TOKEN_SUVABHA }}${{ secrets.YT_REFRESH_TOKEN_JYOTISH_HI }}${{ secrets.YT_REFRESH_TOKEN_JYOTISH_EN }}${{ secrets.YT_REFRESH_TOKEN_AI_TOOLS }}${{ secrets.IG_ACCESS_TOKEN_SUVABHA || secrets.META_SUVABHA_ACCESS_TOKEN }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
           CH_INPUT: ${{ github.event.inputs.channels || 'all' }}
+          EVENT_NAME: ${{ github.event_name }}
+          SCHED_CRON: ${{ github.event.schedule }}
         run: |
           if [ -z "$PRIVATE_REPO_PAT" ]; then
             echo "⏭️ PRIVATE_REPO_PAT not set — skipping cleanly (0 CPU wasted)."
@@ -82,11 +90,20 @@ jobs:
           fi
           MATRIX=$(python3 - << 'PYEOF'
           import json, os
-          raw = os.environ.get("CH_INPUT", "all").strip()
-          if not raw or raw.lower() == "all":
-              chs = ["suvabha", "suvabha_hi", "ai_tools_daily", "jyotish_kendra_hi", "jyotish_kendra_en"]
+          long_map = {
+              "17 13 * * 2": ["suvabha", "suvabha_hi"],
+              "17 13 * * 3": ["ai_tools_daily"],
+              "17 13 * * 4": ["jyotish_kendra_hi"],
+              "17 13 * * 5": ["jyotish_kendra_en"],
+          }
+          if os.environ.get("EVENT_NAME") == "schedule" and os.environ.get("SCHED_CRON") in long_map:
+              chs = long_map[os.environ["SCHED_CRON"]]
           else:
-              chs = [c.strip() for c in raw.split(",") if c.strip()]
+              raw = os.environ.get("CH_INPUT", "all").strip()
+              if not raw or raw.lower() == "all":
+                  chs = ["suvabha", "suvabha_hi", "ai_tools_daily", "jyotish_kendra_hi", "jyotish_kendra_en"]
+              else:
+                  chs = [c.strip() for c in raw.split(",") if c.strip()]
           print(json.dumps(chs))
           PYEOF
           )
@@ -198,7 +215,7 @@ jobs:
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
         run: |
           CH="${{ matrix.channel }}"
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "47 4 * * 0" ]; then
+          if [ "${{ github.event_name }}" = "schedule" ] && echo "${{ github.event.schedule }}" | grep -qE '^17 13 \* \* [2-5]$'; then
             FMT="long"
           else
             FMT="${{ github.event.inputs.format || 'short' }}"
