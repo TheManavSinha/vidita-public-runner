@@ -53,7 +53,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra
-          pip install --quiet websockets edge-tts
+          pip install --quiet websockets edge-tts numpy soundfile requests
 
       - name: Generate & Queue Shorts for All Selected Channels (Unlimited Cap)
         env:
