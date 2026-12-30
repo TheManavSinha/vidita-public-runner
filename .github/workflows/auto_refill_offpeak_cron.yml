@@ -1,10 +1,5 @@
 name: Off-Peak Auto-Refill Shorts Factory (03:17 AM IST Mon-Sat)
 
-# Runs Mon-Sat at 03:17 AM IST (21:47 UTC Sun-Fri; skips Sunday IST).
-# Never stops at a fixed cap — always generates 1 fresh non-repeated Short for the
-# lowest-count channel using editorial directions + free LLM topic discovery and
-# pushes straight into private vidita-reels-autopilot/queued_shorts/.
-
 on:
   schedule:
     # 3:17 AM IST Mon-Sat = 21:47 UTC Sun-Fri (skips Sunday IST)
@@ -56,7 +51,6 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra
-          sudo apt-get install -y -qq chromium-browser || sudo apt-get install -y -qq chromium
           pip install --quiet websockets edge-tts
 
       - name: Pick Channel, Engine Mode, Palette & Dynamic Fresh Topic
@@ -106,7 +100,6 @@ jobs:
                   ch: (len(list((Path("queued_shorts") / ch).glob("*.mp4"))) if (Path("queued_shorts") / ch).is_dir() else 0)
                   for ch in CHANNELS
               }
-              # Never stop on a cap — always pick the lowest-count channel (tie-break randomly)
               min_c = min(counts.values())
               ch = random.choice([c for c, n in counts.items() if n == min_c])
               print(f"QUEUE_COUNTS={counts} -> picking {ch}")
@@ -118,7 +111,6 @@ jobs:
           else:
               mode = req_mode
 
-          # Gather already-used titles/slugs so LLM never repeats
           used = []
           mp = Path("queued_shorts") / ch / "metadata.json"
           if mp.is_file():
@@ -141,10 +133,7 @@ jobs:
 
           def llm_pick_topic():
               avoid_str = "; ".join(used[-25:]) if used else "none"
-              prompt = f"{DIRECTIONS[ch]}
-Mode: {mode}.
-Do NOT repeat or closely overlap any of these existing topics: {avoid_str}"
-              # 1) Try Groq
+              prompt = f"{DIRECTIONS[ch]}\nMode: {mode}.\nDo NOT repeat or closely overlap any of these existing topics: {avoid_str}"
               gkey = first_key(["GROQ_API_KEY", "GROQ_API_KEYS"])
               if gkey:
                   try:
@@ -161,10 +150,9 @@ Do NOT repeat or closely overlap any of these existing topics: {avoid_str}"
                       )
                       with urllib.request.urlopen(req, timeout=20) as r:
                           txt = json.loads(r.read().decode("utf-8"))["choices"][0]["message"]["content"].strip()
-                          return " ".join(txt.strip(""'` ").splitlines()).strip()
+                          return " ".join(txt.strip('" `').splitlines()).strip()
                   except Exception as e:
                       print(f"Groq topic fallback: {e}")
-              # 2) Try Gemini
               gem = first_key(["GEMINI_API_KEY", "GEMINI_API_KEYS"])
               if gem:
                   try:
@@ -176,7 +164,7 @@ Do NOT repeat or closely overlap any of these existing topics: {avoid_str}"
                       )
                       with urllib.request.urlopen(req, timeout=20) as r:
                           txt = json.loads(r.read().decode("utf-8"))["candidates"][0]["content"]["parts"][0]["text"].strip()
-                          return " ".join(txt.strip(""'` ").splitlines()).strip()
+                          return " ".join(txt.strip('" `').splitlines()).strip()
                   except Exception as e:
                       print(f"Gemini topic fallback: {e}")
               return ""
@@ -186,16 +174,11 @@ Do NOT repeat or closely overlap any of these existing topics: {avoid_str}"
           palette = random.choice(PALETTES[ch])
 
           with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-              f.write("skip=false
-")
-              f.write(f"channel={ch}
-")
-              f.write(f"mode={mode}
-")
-              f.write(f"topic={topic}
-")
-              f.write(f"palette={palette}
-")
+              f.write("skip=false\n")
+              f.write(f"channel={ch}\n")
+              f.write(f"mode={mode}\n")
+              f.write(f"topic={topic}\n")
+              f.write(f"palette={palette}\n")
           print(f"SELECTED channel={ch} mode={mode} palette={palette} topic={topic}")
           EOF
 
@@ -216,7 +199,12 @@ Do NOT repeat or closely overlap any of these existing topics: {avoid_str}"
           COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
           COHERE_API_KEYS: ${{ secrets.COHERE_API_KEYS }}
         run: |
-          python3 factory/generate_dual_storyboard.py             --mode "${{ steps.pick.outputs.mode }}"             --channel "${{ steps.pick.outputs.channel }}"             --topic "${{ steps.pick.outputs.topic }}"             --palette "${{ steps.pick.outputs.palette }}"             --repo-root .
+          python3 factory/generate_dual_storyboard.py \
+            --mode "${{ steps.pick.outputs.mode }}" \
+            --channel "${{ steps.pick.outputs.channel }}" \
+            --topic "${{ steps.pick.outputs.topic }}" \
+            --palette "${{ steps.pick.outputs.palette }}" \
+            --repo-root .
 
       - name: Commit & Push to Daily Drip-Feed Queue
         if: steps.pick.outputs.skip != 'true'
