@@ -2,12 +2,12 @@ name: Off-Peak Auto-Refill Shorts Factory (03:17 AM IST Mon-Sat)
 
 on:
   schedule:
-    # 3:17 AM IST Mon-Sat = 21:47 UTC Sun-Fri (skips Sunday IST)
+    # 3:17 AM IST Mon-Sat = 21:47 UTC Sun-Fri (skips Sunday IST; generates 1 Short for ALL 3 channels)
     - cron: "47 21 * * 0-5"
   workflow_dispatch:
     inputs:
       channel:
-        description: "Force a specific channel (leave 'auto' to pick lowest queue)"
+        description: "Channel ('auto' runs ALL 3 channels)"
         type: choice
         options:
           - auto
@@ -25,7 +25,7 @@ on:
           - hyperframes
         default: auto
       topic:
-        description: "Optional custom topic (leave blank for dynamic LLM topic)"
+        description: "Optional custom topic (only used when a single channel is selected)"
         required: false
         default: ""
 
@@ -37,9 +37,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  refill_one_short:
+  refill_shorts:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - name: Checkout vidita-reels-autopilot
         uses: actions/checkout@v4
@@ -47,31 +47,39 @@ jobs:
           repository: TheManavSinha/vidita-reels-autopilot
           token: ${{ secrets.PRIVATE_REPO_PAT }}
 
-      - name: Install Chromium, FFmpeg, Fonts & Python Deps
+      - name: Install FFmpeg, Fonts & Python Deps
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-noto-core fonts-noto-extra
           pip install --quiet websockets edge-tts
 
-      - name: Pick Channel, Engine Mode, Palette & Dynamic Fresh Topic
-        id: pick
+      - name: Generate & Queue Shorts for All Selected Channels (Unlimited Cap)
         env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          XKIRO_API_KEY: ${{ secrets.XKIRO_API_KEY || secrets.XKIRO_API_KEYS }}
+          XKIRO_API_KEYS: ${{ secrets.XKIRO_API_KEYS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_API_KEYS }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY || secrets.GROQ_API_KEYS }}
           GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY || secrets.OPENROUTER_API_KEYS }}
           OPENROUTER_API_KEYS: ${{ secrets.OPENROUTER_API_KEYS }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.NVIDIA_NIM_API_KEYS }}
+          NVIDIA_NIM_API_KEYS: ${{ secrets.NVIDIA_NIM_API_KEYS }}
+          COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
+          COHERE_API_KEYS: ${{ secrets.COHERE_API_KEYS }}
         run: |
           python3 - << 'EOF'
-          import json, os, random, re, urllib.request
+          import json, os, random, re, subprocess, sys, urllib.request
           from pathlib import Path
 
           req_ch = "${{ github.event.inputs.channel || 'auto' }}"
           req_mode = "${{ github.event.inputs.mode || 'auto' }}"
           req_topic = """${{ github.event.inputs.topic || '' }}""".strip()
 
-          CHANNELS = ["ai_tools_daily", "jyotish_kendra_en", "jyotish_kendra_hi"]
+          ALL_CHANNELS = ["ai_tools_daily", "jyotish_kendra_en", "jyotish_kendra_hi"]
+          target_channels = ALL_CHANNELS if req_ch == "auto" else [req_ch]
+
           PALETTES = {
               "ai_tools_daily": ["volcanic_amber", "emerald_matrix", "copper_rose", "imperial_violet", "saffron_graphite"],
               "jyotish_kendra_en": ["temple_maroon", "sacred_emerald", "royal_violet", "saffron_ember", "copper_obsidian"],
@@ -96,35 +104,6 @@ jobs:
               ),
           }
 
-          if req_ch == "auto":
-              counts = {
-                  ch: (len(list((Path("queued_shorts") / ch).glob("*.mp4"))) if (Path("queued_shorts") / ch).is_dir() else 0)
-                  for ch in CHANNELS
-              }
-              min_c = min(counts.values())
-              ch = random.choice([c for c, n in counts.items() if n == min_c])
-              print(f"QUEUE_COUNTS={counts} -> picking {ch}")
-          else:
-              ch = req_ch
-
-          if req_mode == "auto":
-              mode = "hyperframes" if ch == "ai_tools_daily" else random.choice(["lineage_tree", "yatodharma"])
-          else:
-              mode = req_mode
-
-          used = []
-          mp = Path("queued_shorts") / ch / "metadata.json"
-          if mp.is_file():
-              try:
-                  for v in json.loads(mp.read_text(encoding="utf-8")).get("videos", []):
-                      if isinstance(v, dict) and v.get("title"):
-                          used.append(str(v["title"]))
-              except Exception:
-                  pass
-          sb_dir = Path("factory/storyboards")
-          if sb_dir.is_dir():
-              used.extend(p.stem.replace("_", " ") for p in sorted(sb_dir.glob("*.json"))[-30:])
-
           def first_key(env_names):
               for n in env_names:
                   raw = os.environ.get(n, "").strip()
@@ -132,105 +111,92 @@ jobs:
                       return re.split(r"[\s,;]+", raw)[0].strip()
               return ""
 
-          def llm_pick_topic():
+          def llm_pick_topic(ch, mode, used):
               avoid_str = "; ".join(used[-25:]) if used else "none"
               prompt = f"{DIRECTIONS[ch]}\nMode: {mode}.\nDo NOT repeat or closely overlap any of these existing topics: {avoid_str}"
-              gkey = first_key(["GROQ_API_KEY", "GROQ_API_KEYS"])
-              if gkey:
+              ua = "Mozilla/5.0"
+              oai_calls = [
+                  ("OPENROUTER", first_key(["OPENROUTER_API_KEYS", "OPENROUTER_API_KEY"]), "https://openrouter.ai/api/v1/chat/completions", "meta-llama/llama-3.3-70b-instruct"),
+                  ("GROQ", first_key(["GROQ_API_KEYS", "GROQ_API_KEY"]), "https://api.groq.com/openai/v1/chat/completions", "llama-3.3-70b-versatile"),
+                  ("NVIDIA", first_key(["NVIDIA_NIM_API_KEYS", "NVIDIA_API_KEY"]), "https://integrate.api.nvidia.com/v1/chat/completions", "meta/llama-3.3-70b-instruct"),
+              ]
+              for name, key, url, model in oai_calls:
+                  if not key:
+                      continue
                   try:
                       body = json.dumps({
-                          "model": "llama-3.3-70b-versatile",
+                          "model": model,
                           "messages": [{"role": "user", "content": prompt}],
                           "temperature": 0.95,
                           "max_tokens": 80,
                       }).encode("utf-8")
                       req = urllib.request.Request(
-                          "https://api.groq.com/openai/v1/chat/completions",
-                          data=body,
-                          headers={"Authorization": f"Bearer {gkey}", "Content-Type": "application/json"},
+                          url, data=body,
+                          headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": ua},
                       )
-                      with urllib.request.urlopen(req, timeout=20) as r:
+                      with urllib.request.urlopen(req, timeout=25) as r:
                           txt = json.loads(r.read().decode("utf-8"))["choices"][0]["message"]["content"].strip()
-                          return " ".join(txt.strip('" `').splitlines()).strip()
+                          clean = " ".join(txt.strip('" `').splitlines()).strip()
+                          if clean:
+                              print(f"[topic] OK {name} -> {clean}")
+                              return clean
                   except Exception as e:
-                      print(f"Groq topic fallback: {e}")
-              gem = first_key(["GEMINI_API_KEY", "GEMINI_API_KEYS"])
+                      print(f"[topic] WARN {name}: {e}")
+              gem = first_key(["GEMINI_API_KEYS", "GEMINI_API_KEY"])
               if gem:
                   try:
                       body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
                       req = urllib.request.Request(
                           f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gem}",
-                          data=body,
-                          headers={"Content-Type": "application/json"},
-                      )
-                      with urllib.request.urlopen(req, timeout=20) as r:
-                          txt = json.loads(r.read().decode("utf-8"))["candidates"][0]["content"]["parts"][0]["text"].strip()
-                          return " ".join(txt.strip('" `').splitlines()).strip()
-                  except Exception as e:
-                      print(f"Gemini topic fallback: {e}")
-              okey = first_key(["OPENROUTER_API_KEY", "OPENROUTER_API_KEYS"])
-              if okey:
-                  try:
-                      body = json.dumps({
-                          "model": "openrouter/free",
-                          "messages": [{"role": "user", "content": prompt}],
-                          "temperature": 0.95,
-                          "max_tokens": 80,
-                      }).encode("utf-8")
-                      req = urllib.request.Request(
-                          "https://openrouter.ai/api/v1/chat/completions",
-                          data=body,
-                          headers={"Authorization": f"Bearer {okey}", "Content-Type": "application/json"},
+                          data=body, headers={"Content-Type": "application/json", "User-Agent": ua},
                       )
                       with urllib.request.urlopen(req, timeout=25) as r:
-                          txt = json.loads(r.read().decode("utf-8"))["choices"][0]["message"]["content"].strip()
-                          return " ".join(txt.strip('" `').splitlines()).strip()
+                          txt = json.loads(r.read().decode("utf-8"))["candidates"][0]["content"]["parts"][0]["text"].strip()
+                          clean = " ".join(txt.strip('" `').splitlines()).strip()
+                          if clean:
+                              print(f"[topic] OK GEMINI -> {clean}")
+                              return clean
                   except Exception as e:
-                      print(f"OpenRouter topic fallback: {e}")
+                      print(f"[topic] WARN GEMINI: {e}")
               return ""
 
-          topic = req_topic or llm_pick_topic() or f"Deep Dive into {ch.replace('_', ' ')} ({random.randint(100,999)})"
-          topic = " ".join(topic.split())
-          palette = random.choice(PALETTES[ch])
+          failures = []
+          for ch in target_channels:
+              mode = ("hyperframes" if ch == "ai_tools_daily" else random.choice(["lineage_tree", "yatodharma"])) if req_mode == "auto" else req_mode
+              used = []
+              mp = Path("queued_shorts") / ch / "metadata.json"
+              if mp.is_file():
+                  try:
+                      for v in json.loads(mp.read_text(encoding="utf-8")).get("videos", []):
+                          if isinstance(v, dict) and v.get("title"):
+                              used.append(str(v["title"]))
+                  except Exception:
+                      pass
+              sb_dir = Path("factory/storyboards")
+              if sb_dir.is_dir():
+                  used.extend(p.stem.replace("_", " ") for p in sorted(sb_dir.glob("*.json"))[-30:])
 
-          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-              f.write("skip=false\n")
-              f.write(f"channel={ch}\n")
-              f.write(f"mode={mode}\n")
-              f.write(f"topic={topic}\n")
-              f.write(f"palette={palette}\n")
-          print(f"SELECTED channel={ch} mode={mode} palette={palette} topic={topic}")
+              topic = (req_topic if len(target_channels) == 1 and req_topic else "") or llm_pick_topic(ch, mode, used) or f"Untold Insight in {ch.replace('_', ' ')} ({random.randint(100,999)})"
+              topic = " ".join(topic.split())
+              palette = random.choice(PALETTES[ch])
+              print(f"\n=== RENDERING channel={ch} mode={mode} palette={palette} topic={topic} ===")
+              cmd = [
+                  sys.executable, "factory/generate_dual_storyboard.py",
+                  "--mode", mode, "--channel", ch, "--topic", topic, "--palette", palette, "--repo-root", ".",
+              ]
+              res = subprocess.run(cmd)
+              if res.returncode != 0:
+                  print(f"[ERROR] Failed for {ch} (rc={res.returncode})")
+                  failures.append(ch)
+
+          if len(failures) == len(target_channels):
+              sys.exit(1)
           EOF
 
-      - name: Generate & Render Short (Off-Peak Free Compute)
-        if: steps.pick.outputs.skip != 'true'
-        env:
-          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
-          XKIRO_API_KEY: ${{ secrets.XKIRO_API_KEY || secrets.XKIRO_API_KEYS }}
-          XKIRO_API_KEYS: ${{ secrets.XKIRO_API_KEYS }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || secrets.GEMINI_API_KEYS }}
-          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY || secrets.GROQ_API_KEYS }}
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY || secrets.NVIDIA_NIM_API_KEYS }}
-          NVIDIA_NIM_API_KEYS: ${{ secrets.NVIDIA_NIM_API_KEYS }}
-          OPENROUTER_API_KEYS: ${{ secrets.OPENROUTER_API_KEYS }}
-          COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
-          COHERE_API_KEYS: ${{ secrets.COHERE_API_KEYS }}
-        run: |
-          python3 factory/generate_dual_storyboard.py \
-            --mode "${{ steps.pick.outputs.mode }}" \
-            --channel "${{ steps.pick.outputs.channel }}" \
-            --topic "${{ steps.pick.outputs.topic }}" \
-            --palette "${{ steps.pick.outputs.palette }}" \
-            --repo-root .
-
-      - name: Commit & Push to Daily Drip-Feed Queue
-        if: steps.pick.outputs.skip != 'true'
+      - name: Commit & Push All Generated Shorts to Private Queue
         run: |
           git config user.name "vidita-factory-bot"
           git config user.email "vidita-factory@users.noreply.github.com"
           git add queued_shorts/ factory/storyboards/
-          git diff --cached --quiet || git commit -m "chore(offpeak): auto-queue ${{ steps.pick.outputs.mode }} Short for ${{ steps.pick.outputs.channel }}"
+          git diff --cached --quiet || git commit -m "chore(offpeak): auto-queue fresh Shorts for ${{ github.event.inputs.channel || 'all 3 channels' }}"
           git push origin main
