@@ -4,6 +4,8 @@ on:
   schedule:
     # 3:17 AM IST Mon-Sat = 21:47 UTC Sun-Fri (skips Sunday IST; generates 1 Short for ALL 3 channels)
     - cron: "47 21 * * 0-5"
+    # 3:17 PM IST Mon-Sat = 09:47 UTC Mon-Sat (12h later; skips Sunday IST; generates 1 Short for ALL 3 channels)
+    - cron: "47 9 * * 1-6"
   workflow_dispatch:
     inputs:
       channel:
@@ -113,7 +115,20 @@ jobs:
 
           def llm_pick_topic(ch, mode, used):
               avoid_str = "; ".join(used[-25:]) if used else "none"
-              prompt = f"{DIRECTIONS[ch]}\nMode: {mode}.\nDo NOT repeat or closely overlap any of these existing topics: {avoid_str}"
+              trend_block = ""
+              if ch == "ai_tools_daily":
+                  try:
+                      treq = urllib.request.Request(
+                          "https://hn.algolia.com/api/v1/search_by_date?query=AI%20OR%20LLM%20OR%20agent%20OR%20MCP&tags=story&numericFilters=points>80&hitsPerPage=8",
+                          headers={"User-Agent": "Mozilla/5.0"},
+                      )
+                      with urllib.request.urlopen(treq, timeout=10) as tr:
+                          hits = [h.get("title", "") for h in json.loads(tr.read().decode("utf-8")).get("hits", []) if h.get("title")]
+                      if hits:
+                          trend_block = "\nCurrent LIVE trending AI stories (pick/adapt the sharpest builder angle from one of these if not already covered): " + " | ".join(hits[:8])
+                  except Exception:
+                      pass
+              prompt = f"{DIRECTIONS[ch]}{trend_block}\nMode: {mode}.\nDo NOT repeat or closely overlap any of these existing topics: {avoid_str}"
               ua = "Mozilla/5.0"
               oai_calls = [
                   ("OPENROUTER", first_key(["OPENROUTER_API_KEYS", "OPENROUTER_API_KEY"]), "https://openrouter.ai/api/v1/chat/completions", "meta-llama/llama-3.3-70b-instruct"),
