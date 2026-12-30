@@ -191,7 +191,16 @@ jobs:
               if sb_dir.is_dir():
                   used.extend(p.stem.replace("_", " ") for p in sorted(sb_dir.glob("*.json"))[-30:])
 
-              topic = (req_topic if len(target_channels) == 1 and req_topic else "") or llm_pick_topic(ch, mode, used) or f"Untold Insight in {ch.replace('_', ' ')} ({random.randint(100,999)})"
+              viral_ai_topic = ""
+              if ch == "ai_tools_daily" and not (len(target_channels) == 1 and req_topic):
+                  try:
+                      _out = subprocess.check_output(["python3", "factory/fetch_viral_ai_topic.py", "--repo-root", ".", "--pick-one"], text=True, timeout=30).strip()
+                      if _out:
+                          viral_ai_topic = _out
+                          print(f"[topic] VIRAL GITHUB PICK -> {viral_ai_topic}")
+                  except Exception as _e:
+                      print(f"[topic] WARN fetch_viral_ai_topic failed: {_e}")
+              topic = (req_topic if len(target_channels) == 1 and req_topic else "") or viral_ai_topic or llm_pick_topic(ch, mode, used) or f"Untold Insight in {ch.replace('_', ' ')} ({random.randint(100,999)})"
               topic = " ".join(topic.split())
               palette = random.choice(PALETTES[ch])
               print(f"\n=== RENDERING channel={ch} mode={mode} palette={palette} topic={topic} ===")
