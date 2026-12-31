@@ -77,7 +77,7 @@ jobs:
           import json, os, re
           from pathlib import Path
 
-          max_q = int("${{ github.event.inputs.max_queue || '5' }}")
+          max_q = 9999
           force = "${{ github.event.inputs.force || 'false' }}".lower() == "true"
           req_topic = """${{ github.event.inputs.topic || '' }}""".strip()
           req_ct = "${{ github.event.inputs.content_type || 'auto' }}"
@@ -113,7 +113,7 @@ jobs:
           if not force and not req_topic and not req_plan and min(en_pending, hi_pending) >= max_q:
               print("Both EN and HI queues are already full. Skipping refill.")
               with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-                  f.write("skip=false\n")
+                  f.write("skip=true\n")
               raise SystemExit(0)
 
           CATALOG = [
