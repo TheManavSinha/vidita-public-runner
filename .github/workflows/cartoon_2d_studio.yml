@@ -158,10 +158,12 @@ jobs:
             $AUDIO_ARG \
             --out "$OUT_FILE"
 
-      - name: Publish MP4 Directly to GitHub Releases (Bypasses 500MB Quota)
+      - name: Publish MP4 Directly to Private GitHub Releases (Zero Public MP4 Leak)
         if: steps.gate.outputs.run == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          repository: TheManavSinha/vidita-reels-autopilot
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
           tag_name: cartoon-2d-latest
           name: "2D Cartoon Studio Builds"
           files: engine/out_cartoon/*.mp4

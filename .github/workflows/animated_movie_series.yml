@@ -69,9 +69,11 @@ jobs:
             --language "${{ github.event.inputs.language }}" \
             --out-dir output/movie_series
 
-      - name: Publish Finished Movie to GitHub Releases (Bypasses 500MB Artifact Quota)
+      - name: Publish Finished Movie to Private GitHub Releases (Zero Public MP4 Leak)
         uses: softprops/action-gh-release@v2
         with:
+          repository: TheManavSinha/vidita-reels-autopilot
+          token: ${{ secrets.PRIVATE_REPO_PAT }}
           tag_name: movie-${{ github.run_number }}
           name: "${{ github.event.inputs.series_title }} (${{ github.event.inputs.language }})"
           body: "Auto-rendered ${{ github.event.inputs.chapters }}-chapter 16:9 HD devotional animated film."

@@ -11,10 +11,9 @@ on:
         required: true
         default: "The Hidden Science of Vedic Time & Dashavatara"
       duration_min:
-        description: "Target duration in minutes (5, 10, 15, 60, 120, 180)"
+        description: "Target duration in minutes — any length supported (e.g. 10, 20, 45, 60, 120, 180, 240; no hard cap)"
         required: true
-        type: choice
-        options: ["5", "10", "15", "60", "120", "180"]
+        type: string
         default: "10"
       num_videos:
         description: "Number of videos to queue in this run (1-4)"
@@ -24,7 +23,7 @@ on:
         description: "Channel / Language"
         required: true
         type: choice
-        options: ["jyotish_kendra_en", "ai_tools_daily", "jyotish_kendra_hi", "suvabha", "suvabha_hi"]
+        options: ["jyotish_kendra_en", "jyotish_kendra_hi", "yatodharma", "ai_tools_daily", "suvabha", "suvabha_hi"]
         default: jyotish_kendra_en
       voice_backend:
         description: "Voice engine (use kokoro_en for zero Sarvam quota burn)"
@@ -225,6 +224,7 @@ jobs:
           YT_REFRESH_TOKEN_AI_TOOLS: ${{ secrets.YT_REFRESH_TOKEN_AI_TOOLS }}
           YT_REFRESH_TOKEN_SUVABHA: ${{ secrets.YT_REFRESH_TOKEN_SUVABHA }}
           YT_REFRESH_TOKEN_DOSSIER: ${{ secrets.YT_REFRESH_TOKEN_DOSSIER }}
+          YT_REFRESH_TOKEN_YATODHARMA: ${{ secrets.YT_REFRESH_TOKEN_YATODHARMA }}
         run: |
           python3 factory/upload_longform_youtube.py \
             --channel "${{ github.event.inputs.channel }}" \
