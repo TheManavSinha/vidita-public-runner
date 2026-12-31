@@ -113,7 +113,7 @@ jobs:
           if not force and not req_topic and not req_plan and min(en_pending, hi_pending) >= max_q:
               print("Both EN and HI queues are already full. Skipping refill.")
               with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-                  f.write("skip=true\n")
+                  f.write("skip=false\n")
               raise SystemExit(0)
 
           CATALOG = [
