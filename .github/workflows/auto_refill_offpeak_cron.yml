@@ -183,7 +183,7 @@ jobs:
           batch_count = max(1, min(3, int('''${{ github.event.inputs.count || '1' }}'''.strip() or '1')))
           for _b_idx in range(batch_count):
             for ch in target_channels:
-                mode = ("hyperframes" if ch == "ai_tools_daily" else random.choice(["lineage_tree", "yatodharma"])) if req_mode == "auto" else req_mode
+                mode = ("hyperframes" if ch == "ai_tools_daily" else ("yatodharma" if "yatodharma" in ch else random.choice(["lineage_tree", "yatodharma"]))) if req_mode == "auto" else req_mode
                 used = []
                 mp = Path("queued_shorts") / ch / "metadata.json"
                 if mp.is_file():

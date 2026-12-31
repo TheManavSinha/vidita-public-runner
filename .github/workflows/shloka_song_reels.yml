@@ -145,6 +145,10 @@ jobs:
           FB_PAGE_ACCESS_TOKEN_JYOTISH_EN: ${{ secrets.FB_PAGE_ACCESS_TOKEN_JYOTISH_EN }}
           FB_PAGE_ID_JYOTISH_HI: ${{ secrets.FB_PAGE_ID_JYOTISH_HI }}
           FB_PAGE_ACCESS_TOKEN_JYOTISH_HI: ${{ secrets.FB_PAGE_ACCESS_TOKEN_JYOTISH_HI }}
+          XKIRO_API_KEYS: ${{ secrets.XKIRO_API_KEYS }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+          META_MULTILANG_ENABLED: "true"
         run: |
           python3 factory/facebook_reels_publisher.py --mode reel --channel jyotish_kendra_en \
             --video out_shloka/shloka_en.mp4 --title "$TITLE_EN" --description "$TITLE_EN" || echo "FB EN warning"
@@ -158,6 +162,10 @@ jobs:
           IG_ACCESS_TOKEN_JYOTISH_EN: ${{ secrets.IG_ACCESS_TOKEN_JYOTISH_EN }}
           IG_USER_ID_JYOTISH_HI: ${{ secrets.IG_USER_ID_JYOTISH_HI }}
           IG_ACCESS_TOKEN_JYOTISH_HI: ${{ secrets.IG_ACCESS_TOKEN_JYOTISH_HI }}
+          XKIRO_API_KEYS: ${{ secrets.XKIRO_API_KEYS }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+          META_MULTILANG_ENABLED: "true"
           CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
           CLOUDINARY_UPLOAD_PRESET: ${{ secrets.CLOUDINARY_UPLOAD_PRESET }}
         run: |

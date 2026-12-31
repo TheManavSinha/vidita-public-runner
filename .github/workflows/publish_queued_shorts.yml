@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       channels:
-        description: "all, or comma-separated (ai_tools_daily,jyotish_kendra_hi,jyotish_kendra_en,suvabha)"
+        description: "all, or comma-separated (ai_tools_daily,jyotish_kendra_hi,jyotish_kendra_en,yatodharma,suvabha)"
         required: false
         default: "all"
       max_per_channel:
@@ -22,6 +22,10 @@ on:
         description: "Dry run without uploading (true/false)"
         required: false
         default: "false"
+      enable_multilingual:
+        description: "Enable multilingual YouTube localizations + FB/IG multilingual captions (true/false)"
+        required: false
+        default: "true"
 
 jobs:
   drip-feed-queued-shorts:
@@ -60,6 +64,14 @@ jobs:
           YT_REFRESH_TOKEN_JYOTISH_HI: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_HI }}
           YT_REFRESH_TOKEN_JYOTISH_EN: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_EN }}
           YT_REFRESH_TOKEN_SUVABHA: ${{ secrets.YT_REFRESH_TOKEN_SUVABHA }}
+          YT_REFRESH_TOKEN_YATODHARMA: ${{ secrets.YT_REFRESH_TOKEN_YATODHARMA }}
+          XKIRO_API_KEY: ${{ secrets.XKIRO_API_KEY }}
+          XKIRO_API_KEYS: ${{ secrets.XKIRO_API_KEYS }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+          META_MULTILANG_ENABLED: ${{ github.event.inputs.enable_multilingual || 'true' }}
           FB_PAGE_ID_SUVABHA: ${{ secrets.FB_PAGE_ID_SUVABHA }}
           FB_PAGE_ACCESS_TOKEN_SUVABHA: ${{ secrets.FB_PAGE_ACCESS_TOKEN_SUVABHA }}
           FB_PAGE_ID_JYOTISH_HI: ${{ secrets.FB_PAGE_ID_JYOTISH_HI }}
@@ -68,6 +80,8 @@ jobs:
           FB_PAGE_ACCESS_TOKEN_JYOTISH_EN: ${{ secrets.FB_PAGE_ACCESS_TOKEN_JYOTISH_EN }}
           FB_PAGE_ID_AI_TOOLS: ${{ secrets.FB_PAGE_ID_AI_TOOLS }}
           FB_PAGE_ACCESS_TOKEN_AI_TOOLS: ${{ secrets.FB_PAGE_ACCESS_TOKEN_AI_TOOLS }}
+          FB_PAGE_ID_YATODHARMA: ${{ secrets.FB_PAGE_ID_YATODHARMA }}
+          FB_PAGE_ACCESS_TOKEN_YATODHARMA: ${{ secrets.FB_PAGE_ACCESS_TOKEN_YATODHARMA }}
           IG_USER_ID_SUVABHA: ${{ secrets.IG_USER_ID_SUVABHA }}
           IG_ACCESS_TOKEN_SUVABHA: ${{ secrets.IG_ACCESS_TOKEN_SUVABHA }}
           IG_USER_ID_JYOTISH_HI: ${{ secrets.IG_USER_ID_JYOTISH_HI }}
@@ -76,6 +90,8 @@ jobs:
           IG_ACCESS_TOKEN_JYOTISH_EN: ${{ secrets.IG_ACCESS_TOKEN_JYOTISH_EN }}
           IG_USER_ID_AI_TOOLS: ${{ secrets.IG_USER_ID_AI_TOOLS }}
           IG_ACCESS_TOKEN_AI_TOOLS: ${{ secrets.IG_ACCESS_TOKEN_AI_TOOLS }}
+          IG_USER_ID_YATODHARMA: ${{ secrets.IG_USER_ID_YATODHARMA }}
+          IG_ACCESS_TOKEN_YATODHARMA: ${{ secrets.IG_ACCESS_TOKEN_YATODHARMA }}
           CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
           CLOUDINARY_UPLOAD_PRESET: ${{ secrets.CLOUDINARY_UPLOAD_PRESET }}
         run: |

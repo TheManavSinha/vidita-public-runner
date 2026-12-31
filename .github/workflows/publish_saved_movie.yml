@@ -10,7 +10,7 @@ on:
         description: "Target channel"
         type: choice
         required: true
-        options: ["jyotish_kendra_en", "jyotish_kendra_hi", "ai_tools_daily", "suvabha", "suvabha_hi", "dossier"]
+        options: ["jyotish_kendra_en", "jyotish_kendra_hi", "yatodharma", "ai_tools_daily", "suvabha", "suvabha_hi", "dossier"]
       privacy:
         description: "YouTube privacy status"
         type: choice
@@ -56,6 +56,10 @@ jobs:
           YT_REFRESH_TOKEN_AI_TOOLS: ${{ secrets.YT_REFRESH_TOKEN_AI_TOOLS }}
           YT_REFRESH_TOKEN_SUVABHA: ${{ secrets.YT_REFRESH_TOKEN_SUVABHA }}
           YT_REFRESH_TOKEN_DOSSIER: ${{ secrets.YT_REFRESH_TOKEN_DOSSIER }}
+          YT_REFRESH_TOKEN_YATODHARMA: ${{ secrets.YT_REFRESH_TOKEN_YATODHARMA }}
+          XKIRO_API_KEYS: ${{ secrets.XKIRO_API_KEYS }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
         run: |
           python3 factory/upload_longform_youtube.py \
             --channel "${{ inputs.channel }}" \
@@ -76,6 +80,12 @@ jobs:
           FB_PAGE_ACCESS_TOKEN_SUVABHA: ${{ secrets.FB_PAGE_ACCESS_TOKEN_SUVABHA }}
           FB_PAGE_ID_DOSSIER: ${{ secrets.FB_PAGE_ID_DOSSIER }}
           FB_PAGE_ACCESS_TOKEN_DOSSIER: ${{ secrets.FB_PAGE_ACCESS_TOKEN_DOSSIER }}
+          FB_PAGE_ID_YATODHARMA: ${{ secrets.FB_PAGE_ID_YATODHARMA }}
+          FB_PAGE_ACCESS_TOKEN_YATODHARMA: ${{ secrets.FB_PAGE_ACCESS_TOKEN_YATODHARMA }}
+          XKIRO_API_KEYS: ${{ secrets.XKIRO_API_KEYS }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+          META_MULTILANG_ENABLED: "true"
         run: |
           python3 factory/facebook_reels_publisher.py \
             --mode video \
@@ -98,6 +108,12 @@ jobs:
           IG_ACCESS_TOKEN_SUVABHA: ${{ secrets.IG_ACCESS_TOKEN_SUVABHA }}
           IG_USER_ID_DOSSIER: ${{ secrets.IG_USER_ID_DOSSIER }}
           IG_ACCESS_TOKEN_DOSSIER: ${{ secrets.IG_ACCESS_TOKEN_DOSSIER }}
+          IG_USER_ID_YATODHARMA: ${{ secrets.IG_USER_ID_YATODHARMA }}
+          IG_ACCESS_TOKEN_YATODHARMA: ${{ secrets.IG_ACCESS_TOKEN_YATODHARMA }}
+          XKIRO_API_KEYS: ${{ secrets.XKIRO_API_KEYS }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+          META_MULTILANG_ENABLED: "true"
           CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
           CLOUDINARY_UPLOAD_PRESET: ${{ secrets.CLOUDINARY_UPLOAD_PRESET }}
         run: |

@@ -207,6 +207,12 @@ jobs:
           FB_PAGE_ACCESS_TOKEN_AI_TOOLS: ${{ secrets.FB_PAGE_ACCESS_TOKEN_AI_TOOLS }}
           FB_PAGE_ID_SUVABHA: ${{ secrets.FB_PAGE_ID_SUVABHA }}
           FB_PAGE_ACCESS_TOKEN_SUVABHA: ${{ secrets.FB_PAGE_ACCESS_TOKEN_SUVABHA }}
+          FB_PAGE_ID_YATODHARMA: ${{ secrets.FB_PAGE_ID_YATODHARMA }}
+          FB_PAGE_ACCESS_TOKEN_YATODHARMA: ${{ secrets.FB_PAGE_ACCESS_TOKEN_YATODHARMA }}
+          XKIRO_API_KEYS: ${{ secrets.XKIRO_API_KEYS }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GROQ_API_KEYS: ${{ secrets.GROQ_API_KEYS }}
+          META_MULTILANG_ENABLED: "true"
         run: |
           python3 factory/facebook_reels_publisher.py \
             --mode video \

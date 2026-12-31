@@ -196,6 +196,8 @@ jobs:
           YT_REFRESH_TOKEN_JYOTISH_HI: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_HI }}
           YT_REFRESH_TOKEN_JYOTISH_EN: ${{ secrets.YT_REFRESH_TOKEN_JYOTISH_EN }}
           YT_REFRESH_TOKEN_AI_TOOLS: ${{ secrets.YT_REFRESH_TOKEN_AI_TOOLS }}
+          YT_REFRESH_TOKEN_YATODHARMA: ${{ secrets.YT_REFRESH_TOKEN_YATODHARMA }}
+          META_MULTILANG_ENABLED: ${{ github.event.inputs.enable_multilingual || 'true' }}
           IG_USER_ID_SUVABHA: ${{ secrets.IG_USER_ID_SUVABHA || secrets.META_SUVABHA_IG_USER_ID }}
           IG_ACCESS_TOKEN_SUVABHA: ${{ secrets.IG_ACCESS_TOKEN_SUVABHA || secrets.META_SUVABHA_ACCESS_TOKEN }}
           IG_USER_ID_JYOTISH_EN: ${{ secrets.IG_USER_ID_JYOTISH_EN || secrets.META_ASTRO_IG_USER_ID }}
@@ -204,6 +206,8 @@ jobs:
           IG_ACCESS_TOKEN_JYOTISH_HI: ${{ secrets.IG_ACCESS_TOKEN_JYOTISH_HI || secrets.META_ASTRO_ACCESS_TOKEN }}
           IG_USER_ID_AI_TOOLS: ${{ secrets.IG_USER_ID_AI_TOOLS }}
           IG_ACCESS_TOKEN_AI_TOOLS: ${{ secrets.IG_ACCESS_TOKEN_AI_TOOLS }}
+          IG_USER_ID_YATODHARMA: ${{ secrets.IG_USER_ID_YATODHARMA }}
+          IG_ACCESS_TOKEN_YATODHARMA: ${{ secrets.IG_ACCESS_TOKEN_YATODHARMA }}
           FB_PAGE_ID_SUVABHA: ${{ secrets.FB_PAGE_ID_SUVABHA }}
           FB_PAGE_ACCESS_TOKEN_SUVABHA: ${{ secrets.FB_PAGE_ACCESS_TOKEN_SUVABHA }}
           FB_PAGE_ID_JYOTISH_EN: ${{ secrets.FB_PAGE_ID_JYOTISH_EN }}
@@ -212,6 +216,8 @@ jobs:
           FB_PAGE_ACCESS_TOKEN_JYOTISH_HI: ${{ secrets.FB_PAGE_ACCESS_TOKEN_JYOTISH_HI }}
           FB_PAGE_ID_AI_TOOLS: ${{ secrets.FB_PAGE_ID_AI_TOOLS }}
           FB_PAGE_ACCESS_TOKEN_AI_TOOLS: ${{ secrets.FB_PAGE_ACCESS_TOKEN_AI_TOOLS }}
+          FB_PAGE_ID_YATODHARMA: ${{ secrets.FB_PAGE_ID_YATODHARMA }}
+          FB_PAGE_ACCESS_TOKEN_YATODHARMA: ${{ secrets.FB_PAGE_ACCESS_TOKEN_YATODHARMA }}
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
         run: |
           CH="${{ matrix.channel }}"
