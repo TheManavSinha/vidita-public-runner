@@ -3,7 +3,7 @@ name: UnsealedFiles Daily Dossier Studio (Long 16:9 + Short 9:16)
 on:
   schedule:
     # 7:11 PM IST daily = 13:41 UTC (UnsealedFiles Dossier)
-    - cron: "41 13 * * *"
+    - cron: "41 7 * * *"
   workflow_dispatch:
     inputs:
       topic:

@@ -3,7 +3,7 @@ name: Drip-Feed Queued Shorts (All 4 Channels)
 on:
   schedule:
     # 6:11 PM IST daily = 12:41 UTC (off-minute peak Shorts drip-feed)
-    - cron: "41 12 * * *"
+    - cron: "41 6 * * *"
   workflow_dispatch:
     inputs:
       channels:

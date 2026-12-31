@@ -3,15 +3,15 @@ name: Public Runner — Multi-Channel Reels Autopilot
 on:
   schedule:
     # 6:32 PM IST daily = 13:02 UTC (9:16 Shorts for all channels)
-    - cron: "02 13 * * *"
+    - cron: "02 7 * * *"
     # 6:47 PM IST Tuesday = 13:17 UTC Tue (16:9 Long-Form: Suvabha & Suvabha HI)
-    - cron: "17 13 * * 2"
+    - cron: "17 7 * * 2"
     # 6:47 PM IST Wednesday = 13:17 UTC Wed (16:9 Long-Form: AI Tools Daily)
-    - cron: "17 13 * * 3"
+    - cron: "17 7 * * 3"
     # 6:47 PM IST Thursday = 13:17 UTC Thu (16:9 Long-Form: Jyotish Kendra HI)
-    - cron: "17 13 * * 4"
+    - cron: "17 7 * * 4"
     # 6:47 PM IST Friday = 13:17 UTC Fri (16:9 Long-Form: Jyotish Kendra EN)
-    - cron: "17 13 * * 5"
+    - cron: "17 7 * * 5"
   workflow_dispatch:
     inputs:
       channels:
