@@ -91,10 +91,10 @@ jobs:
           MATRIX=$(python3 - << 'PYEOF'
           import json, os
           long_map = {
-              "17 13 * * 2": ["suvabha", "suvabha_hi"],
-              "17 13 * * 3": ["ai_tools_daily"],
-              "17 13 * * 4": ["jyotish_kendra_hi"],
-              "17 13 * * 5": ["jyotish_kendra_en"],
+              "17 7 * * 2": ["suvabha", "suvabha_hi"],
+              "17 7 * * 3": ["ai_tools_daily"],
+              "17 7 * * 4": ["jyotish_kendra_hi"],
+              "17 7 * * 5": ["jyotish_kendra_en"],
           }
           if os.environ.get("EVENT_NAME") == "schedule" and os.environ.get("SCHED_CRON") in long_map:
               chs = long_map[os.environ["SCHED_CRON"]]
