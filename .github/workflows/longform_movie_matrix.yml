@@ -162,7 +162,7 @@ jobs:
         with:
           name: chapter-${{ matrix.chapter_id }}
           path: out/${{ matrix.chapter_id }}.mp4
-          retention-days: 3
+          retention-days: 1
 
   stitch_and_release:
     needs: [plan, render_chapters]
@@ -237,3 +237,14 @@ jobs:
             --video "master_${{ needs.plan.outputs.slug }}.mp4" \
             --title "${{ needs.plan.outputs.title }}" \
             --privacy "${{ github.event.inputs.privacy }}"
+
+      - name: Purge temporary chapter MP4 artifacts from public runner
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ARTS=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '.artifacts[] | select(.name | startswith("chapter-")) | .id' 2>/dev/null || true)
+          for aid in $ARTS; do
+            gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/${aid}" >/dev/null 2>&1 || true
+          done
+          echo "Purged temporary chapter artifacts from public runner."

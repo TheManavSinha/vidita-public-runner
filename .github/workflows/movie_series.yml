@@ -108,7 +108,7 @@ jobs:
         with:
           name: movie-outline
           path: engine/output/movie_series/outline.json
-          retention-days: 3
+          retention-days: 1
 
   render-chapter:
     needs: plan
@@ -180,7 +180,7 @@ jobs:
           path: |
             engine/output/movie_series/chapter_*.mp4
             engine/output/movie_series/chapter_*_meta.json
-          retention-days: 3
+          retention-days: 1
 
   stitch-and-upload:
     needs: [plan, render-chapter]
@@ -269,3 +269,14 @@ jobs:
             engine/output/movie_series/movie_thumbnail_16x9.png
             engine/output/movie_series/release_manifest.json
           retention-days: 7
+
+      - name: Purge temporary chapter MP4 artifacts from public runner
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ARTS=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '.artifacts[] | select(.name | startswith("chapter-")) | .id' 2>/dev/null || true)
+          for aid in $ARTS; do
+            gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/${aid}" >/dev/null 2>&1 || true
+          done
+          echo "Purged temporary chapter artifacts from public runner."
