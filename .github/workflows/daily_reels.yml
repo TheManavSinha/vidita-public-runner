@@ -1,3 +1,4 @@
+# VIDITA_DUAL_LONGFORM_SCHEDULE_V1
 # VIDITA_YATODHARMA_INTO_JYOTISH_RUNNER_V1
 name: Public Runner — Multi-Channel Reels Autopilot
 
@@ -13,6 +14,10 @@ on:
     - cron: "17 7 * * 4"
     # 6:47 PM IST Friday = 13:17 UTC Fri (16:9 Long-Form: Jyotish Kendra EN)
     - cron: "17 7 * * 5"
+    # Saturday (16:9 Long-Form: Jyotish Kendra HI — Yatodharma 16:9 Engine)
+    - cron: "17 7 * * 6"
+    # Sunday (16:9 Long-Form: Jyotish Kendra EN — Yatodharma 16:9 Engine)
+    - cron: "17 7 * * 0"
   workflow_dispatch:
     inputs:
       channels:
@@ -27,6 +32,10 @@ on:
         description: "short (9:16) or long (16:9)"
         required: false
         default: "short"
+      longform_engine:
+        description: "16:9 engine for Jyotish Kendra (normal or yatodharma)"
+        required: false
+        default: "normal"
       privacy:
         description: "public, unlisted, or private"
         required: false
@@ -223,11 +232,18 @@ jobs:
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
         run: |
           CH="${{ matrix.channel }}"
-          if [ "${{ github.event_name }}" = "schedule" ] && echo "${{ github.event.schedule }}" | grep -qE '^17 (7|13) \* \* [2-5]$'; then
+          LF_ENG="${{ github.event.inputs.longform_engine || 'normal' }}"
+          if [ "${{ github.event_name }}" = "schedule" ] && echo "${{ github.event.schedule }}" | grep -qE '^17 (7|13) \* \* [02-6]$'; then
             FMT="long"
+            if echo "${{ github.event.schedule }}" | grep -qE '^17 (7|13) \* \* [06]$'; then
+              LF_ENG="yatodharma"
+            else
+              LF_ENG="normal"
+            fi
           else
             FMT="${{ github.event.inputs.format || 'short' }}"
           fi
+          export LONGFORM_ENGINE="$LF_ENG"
           PRIV="${{ github.event.inputs.privacy || 'public' }}"
           DRY="${{ github.event.inputs.dry_run || 'false' }}"
           EXTRA=""
